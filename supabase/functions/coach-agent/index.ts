@@ -202,7 +202,15 @@ function parseDays(raw: string) {
   const days: any[] = []; let cd: any = null;
   for (const ln of raw.split(/\r?\n/).map((l: string) => l.trim()).filter(Boolean)) {
     const p = ln.split("|"); const t = p[0];
-    if (t === "D") { cd = { day: p[1] || "Day", minDays: parseInt(p[2]) || 2, rows: [] }; days.push(cd); }
+    if (t === "D") {
+      cd = { day: p[1] || "Day", minDays: parseInt(p[2]) || 2, rows: [] };
+      // Plan gating (Stronger): D-line fields 4 (plans, e.g. "4,5") and 5 (planOrder).
+      const plans = (p[3] || "").split(",").map((x: string) => parseInt(x.trim())).filter((n: number) => n >= 2 && n <= 5);
+      const planOrder = parseInt(p[4]);
+      if (plans.length) cd.plans = plans;
+      if (Number.isFinite(planOrder)) cd.planOrder = planOrder;
+      days.push(cd);
+    }
     else if (t === "S" && cd) {
       // Freestyle conditioning carries the whole workout as text; "\n" (literal) marks line breaks.
       const desc = (p[3] || "").replace(/\\n/g, "\n");
@@ -224,7 +232,7 @@ function parseDays(raw: string) {
 const weekSysFor = (idName: string) =>
   "Convert ONE written training week into COMPACT PIPE-DELIMITED lines. Output ONLY these lines — no JSON, no markdown, no code fences, no prose, no blank lines.\n" +
   "Line types, one per line, in order:\n" +
-  "D|<day/session name>|<minDays 2-5>\n" +
+  "D|<day/session name>|<minDays 2-5>|<plans csv e.g. 4,5 — blank if none>|<planOrder int — blank if none>\n" +
   "S|<Normal|AMRAP|EMOM|Circuit|Freestyle>|<section title>|<duration OR client aim note OR full freestyle text>\n" +
   "E|<Strength|Cardio|Mobility|Activation>|<library_id or blank>|<display name>|<sets>|<reps>|<rest secs>|<eachSide 0/1>|<linkedToNext 0/1>|<short member cue or blank>\n" +
   "Each session is a D line followed by its S (section header) and E (exercise) lines in order; a section's exercises are the E lines after its S line.\n" +
@@ -241,7 +249,8 @@ const weekSysFor = (idName: string) =>
   "- AMRAP/EMOM/Circuit: the S-line 3rd field MUST be JUST the time (e.g. '10 Minutes') — put the aim in the TITLE. The couplet exercises are E lines under it, first one linked (linkedToNext 1). Do NOT fake a timed block with sets x reps like '3 rounds'.\n" +
   "- DURATION/TIME goes in the REPS field, never only in the cue. For any time-based work (cardio pulse-raisers, erg intervals, planks/holds, mobility holds) put the duration in reps as 'N min' or 'N sec' (e.g. reps='3 min', reps='45 sec'), and sets = number of rounds (1 for a single continuous effort). For a calorie interval put reps='max cals in 30s' (or 'N cals in 30s'). For distance/carries put reps as 'N m'. So 'Bike Erg 3 min easy' -> sets=1, reps='3 min', with 'easy pulse-raiser' as the cue. NEVER leave reps blank for a timed piece and hide the duration in the note.\n" +
   "- linkedToNext 1 = supersetted with the NEXT exercise. eachSide 1 when reps are per side. rest in whole seconds (0 if unstated). sets is a number; reps a short string.\n" +
-  "- Keep EVERY day and exercise, in order. No pipe characters inside names, titles, notes or cues.\n\n" +
+  "- Keep EVERY day and exercise, in order. No pipe characters inside names, titles, notes or cues.\n" +
+  "- PLAN GATING: if a session's header gives plans and planOrder (e.g. 'plans [4,5], planOrder 2' or '— plans [2], planOrder 1'), put the plans as a comma list in the D-line 4th field and planOrder in the 5th, e.g. 'D|Day 2 – Upper A|4|4,5|2'. Set minDays (3rd field) to the SMALLEST plan number. If the header gives no plans, leave fields 4 and 5 blank and set minDays as usual.\n\n" +
   "LIBRARY (id|name):\n" + idName;
 
 // Structure one week's markdown into days[] with a deterministic label->id fallback.

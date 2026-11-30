@@ -2041,3 +2041,12 @@ keying for plans mode. Review a generated Stronger sample and tune the Stronger 
 - claude/plans_import_format.md: the exact draft format his programme-writing Claude prompt must output
   (plans + planOrder per session, the 10-session Stronger table, validation rules, worked example).
 PUSH: draftToEditor.ts (+ Admin.tsx, planGating.ts, store.ts, Workouts.tsx). RUN: plan_gating.sql.
+
+## Plan gating — coach-agent STRUCTURE step now carries plans/planOrder (Michael's paste workflow)
+- coach-agent parseDays: D-line now reads fields 4 (plans csv) + 5 (planOrder) onto the day.
+- weekSysFor: D-line spec + a PLAN GATING rule so the structurer emits plans/planOrder from session
+  headers like "plans [4,5], planOrder 2" (minDays = smallest plan). Blank when no plans given.
+- Full chain now works: paste prose (with plans/planOrder headers) -> structure -> draft carries
+  plans/planOrder -> draftToEditor -> save auto-detects plans mode + validates -> member app renders.
+DEPLOY: coach-agent edge fn (+ generate-workout). PUSH: draftToEditor.ts, Admin.tsx, planGating.ts,
+store.ts, Workouts.tsx. RUN: plan_gating.sql.
