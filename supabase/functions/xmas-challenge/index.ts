@@ -46,14 +46,19 @@ serve(async (req) => {
     const prize = cfg.prize || "free hoodie";
     const startTs = `${start}T00:00:00Z`;
     const endTs = `${end}T23:59:59Z`;
+    // Only ever count activity that has ACTUALLY happened — never future-dated class
+    // bookings. So the upper bound is whichever is sooner: the window end, or now.
+    // (Before the window starts this makes everyone correctly 0.)
+    const nowTs = new Date().toISOString();
+    const capTs = nowTs < endTs ? nowTs : endTs;
 
     const isStaff = body.staffSecret && STAFF_SECRET && body.staffSecret === STAFF_SECRET;
 
     // ── Pull all qualifying activity in the window, keyed to email + member_ref ──────────────
     const scans = await pageAll((f) => db.from("scan_events")
-      .select("member_ref, ts").eq("result", "granted").gte("ts", startTs).lte("ts", endTs).range(f, f + 999));
+      .select("member_ref, ts").eq("result", "granted").gte("ts", startTs).lte("ts", capTs).range(f, f + 999));
     const bookings = await pageAll((f) => db.from("member_bookings")
-      .select("email, session_at, status").neq("status", "cancelled").gte("session_at", startTs).lte("session_at", endTs).range(f, f + 999));
+      .select("email, session_at, status").neq("status", "cancelled").gte("session_at", startTs).lte("session_at", capTs).range(f, f + 999));
     // Map member_ref → email, and roster for names.
     const roster = await pageAll((f) => db.from("gym_members").select("id, email, full_name").range(f, f + 999));
     const emailByRef = new Map<string, string>();

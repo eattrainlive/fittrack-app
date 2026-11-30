@@ -1977,3 +1977,16 @@ PUSH: branding.ts, BrandingProvider.tsx, PoweredByETL.tsx, ETLWatermark.tsx, ETL
 - NEXT = Phase 2b (the careful one): flip RLS to gym_id = current_gym_id(), stamp gym_id on INSERT in
   app/edge functions, test cross-tenant isolation behind a 2nd test tenant before any real gym.
 RUN (after foundations): tenant_phase2_gym_id.sql
+
+## Multi-tenant Phase 2b — isolation (resolver + autostamp SAFE; RLS flip STAGING-FIRST)
+- 2b-1 (SAFE on prod now): tenant_phase2b_1_resolver_and_autostamp.sql — current_gym_id() coalesces
+  to 'etl' (never null); tenant tables' gym_id default becomes current_gym_id() (auto-stamp inserts).
+  No-op for single tenant; removes the main RLS failure mode + avoids touching app insert code.
+- 2b-2 (STAGING-FIRST, reversible): tenant_phase2b_2_rls_isolation.sql — adds gym_id=current_gym_id()
+  to the staff-sees-all policies (is_staff() pattern, ~19 policies) + broad using(true) reads
+  (wow_read, wowr_read, xmas_raffle_read, resources_read, resource_sections_read). Member-own-row
+  policies untouched (already safe). ROLLBACK file restores originals instantly.
+- Remaining per-table (listed in the migration footer): wow writes, community_*, wellness_tracks,
+  resources_write (hardcoded email), defence-in-depth on member-own tables.
+RUN order: phase1_foundations → phase1b_branding → phase2_gym_id → phase2b_1 (prod ok) →
+  [staging] phase2b_2. Keep ROLLBACK handy. Recommend holding 2b-2 until gym #2 is near.
