@@ -784,38 +784,49 @@ export const savePrograms = async (
           .from("programs")
           .upsert(safePrograms, { onConflict: "id" });
 
-        // Fallback: if the full upsert fails (a field isn't a column on `programs`),
-        // save the minimal columns and stash the rest in user_settings so nothing is lost.
+        // Fallback: the full upsert failed — almost always because the plan-gating
+        // columns (gatingMode/planStructure) don't exist yet. CRITICAL: retry WITHOUT
+        // those two columns but KEEP `workouts` and every core field, so the sessions
+        // are NEVER dropped from the row. Only the two plan-gating values get stashed
+        // in user_settings (they're tiny), to be restored after the migration. We do
+        // NOT fall back to a minimal {id,name,user_id} upsert — that NULLs the
+        // workouts column on an existing row (this caused the Block 3 data loss).
         if (error) {
           console.warn(
-            "Programs upsert failed, falling back to minimal fields + user_settings...",
+            "Programs upsert failed; retrying without plan-gating columns (workouts preserved):",
             error.message,
           );
-          const fallbackPrograms = safePrograms.map((p) => ({
-            id: p.id,
-            name: p.name,
-            user_id: p.user_id,
-          }));
-          const fallbackRes = await supabase
+          const retryPrograms = safePrograms.map((p) => {
+            const { gatingMode, planStructure, ...rest } = p;
+            return rest; // keeps id, name, user_id, workouts, stream, weeks, …
+          });
+          const retryRes = await supabase
             .from("programs")
-            .upsert(fallbackPrograms, { onConflict: "id" });
-          if (!fallbackRes.error) {
+            .upsert(retryPrograms, { onConflict: "id" });
+          if (!retryRes.error) {
             for (const p of safePrograms) {
-              const { id, name, user_id, ...extras } = p;
+              if (p.gatingMode === undefined && p.planStructure === undefined) continue;
               await supabase.from("user_settings").upsert(
                 {
                   user_id: user.id,
                   key: `prog_extras_${p.id}`,
-                  value: JSON.stringify(extras),
+                  value: JSON.stringify({
+                    gatingMode: p.gatingMode,
+                    planStructure: p.planStructure,
+                    // keep workouts here too as a belt-and-braces recovery copy
+                    workouts: p.workouts,
+                  }),
                 },
                 { onConflict: "user_id, key" },
               );
             }
             error = null;
           } else {
-            error = fallbackRes.error;
-            console.error("Minimal programs fallback also failed:", error);
-            logError("savePrograms.fallback", "programs", error);
+            // Retry ALSO failed — do NOT wipe the DB row. Keep localStorage as the
+            // source of truth and surface a loud error so the coach knows.
+            error = retryRes.error;
+            console.error("Programs retry upsert failed — NOT overwriting the row:", error);
+            logError("savePrograms.retry", "programs", error);
           }
         }
 
@@ -1624,7 +1635,22 @@ export const syncFromSupabase = async () => {
               extraData = JSON.parse(extraSetting.value);
             } catch (e) {}
           }
-          return { ...extraData, ...p };
+          const merged: any = { ...extraData, ...p };
+          // A failed-save fallback can leave the programs row with NULL/empty workouts
+          // while the real sessions sit in prog_extras — never let the empty DB value
+          // clobber them. (This also recovers programmes damaged before this fix.)
+          if (
+            (!Array.isArray(merged.workouts) || merged.workouts.length === 0) &&
+            Array.isArray(extraData.workouts) &&
+            extraData.workouts.length > 0
+          ) {
+            merged.workouts = extraData.workouts;
+          }
+          if (merged.gatingMode === undefined && extraData.gatingMode !== undefined)
+            merged.gatingMode = extraData.gatingMode;
+          if (merged.planStructure === undefined && extraData.planStructure !== undefined)
+            merged.planStructure = extraData.planStructure;
+          return merged;
         });
       }
       safeLocalSet("fittrack_programs", JSON.stringify(activePrg));
