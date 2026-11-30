@@ -262,6 +262,30 @@ async function structureWeek(blockText: string, lib: any[]) {
     const raw = (sData.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
     days = parseDays(raw);
   } catch (_) { days = []; }
+
+  // DETERMINISTIC plan tags: pull "… — plans [4,5], planOrder 2" straight from the
+  // ORIGINAL header text and overlay onto the matching session, so a session never
+  // loses its plans just because the LLM structurer didn't echo them. Matched by
+  // name prefix (first ~14 alphanumerics), which is stable across the header and
+  // the structured day name.
+  const nkey = (s: any) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 14);
+  const headerPlans = new Map<string, { plans: number[]; planOrder: number }>();
+  const hdrRe = /([^\n]+?)\s*[—–-]\s*plans\s*\[([0-9,\s]+)\]\s*,?\s*plan\s*order\s*(\d+)/gi;
+  let hm: RegExpExecArray | null;
+  while ((hm = hdrRe.exec(blockText)) !== null) {
+    const k = nkey(hm[1]);
+    const plans = hm[2].split(",").map((x) => parseInt(x.trim())).filter((n) => n >= 2 && n <= 5);
+    const planOrder = parseInt(hm[3]);
+    if (k && plans.length && Number.isFinite(planOrder)) headerPlans.set(k, { plans, planOrder });
+  }
+  if (headerPlans.size) {
+    for (const d of days) {
+      if (Array.isArray(d.plans) && d.plans.length) continue;
+      const hit = headerPlans.get(nkey(d.day));
+      if (hit) { d.plans = hit.plans; d.planOrder = hit.planOrder; }
+    }
+  }
+
   const norm = (s: any) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const byName = new Map<string, string>();
   for (const e of (lib || [])) { const k = norm(e.name); if (k && !byName.has(k)) byName.set(k, e.id); }
