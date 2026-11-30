@@ -2075,3 +2075,13 @@ Two guards added after the Block 3 data-loss incident so a silent degraded save 
 esbuild compile-check: Admin.tsx OK, store.ts OK.
 
 Still for Michael: rename "AI Draft — Stronger" (p_1796037895608) → "Stronger- 30th Nov-28th Dec"; eyeball the member view (2→2, 3→3, 4→4, 5→5 sessions). Push via GitHub Desktop to deploy.
+
+## 2026-11-30 — Membership lookup is now alias-aware (fixes "No membership on file")
+
+Symptom: members (e.g. David Gardner) saw "No membership on file" despite an active GymOS membership. Root cause: their app login email differs from the email GymOS holds, and `getMyGymMember` / `getMembershipAccess` matched only the exact login email (`email ilike user.email`).
+
+Fix (`src/lib/store.ts`): both functions now match against the login email PLUS any linked alias emails from `member_emails` (same table the Evolt scan matching uses), via a PostgREST `.or(email.ilike...)` expression, with `googlemail.com`→`gmail.com` canonicalisation. Access gate keeps its fail-open posture. New helpers: `canonEmail`, `myMemberEmails`, `emailOrExpr`. Compile-check OK.
+
+To fix an affected member: open their Member Activity modal in staff → Linked emails → add the email GymOS has for them (for David: pud11208@icloud.com). After deploy, their card resolves to the active membership.
+
+NOTE: David already HAD a roster row — he did not need the Active Memberships import. The import only helps members genuinely absent from gym_members.

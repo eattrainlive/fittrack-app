@@ -1891,17 +1891,53 @@ export const saveWowResult = async (
 
 const normEmail = (e: string) => e.toLowerCase().trim();
 
+// Canonicalise an email for matching: lowercase, trim, and treat googlemail.com
+// as gmail.com (the GymOS webhook stores it that way). Keeps membership matching
+// resilient to harmless address differences.
+const canonEmail = (e: any): string => {
+  let s = String(e || "").trim().toLowerCase();
+  if (s.endsWith("@googlemail.com")) s = s.replace(/@googlemail\.com$/, "@gmail.com");
+  return s;
+};
+
+// All emails that belong to the logged-in member: their login email plus any
+// staff-linked alias emails (member_emails). This is why a member whose app
+// login differs from the email GymOS holds still resolves to their membership —
+// staff link the GymOS email as an alias and it matches here.
+const myMemberEmails = async (user: any): Promise<string[]> => {
+  const set = new Set<string>();
+  if (user?.email) set.add(canonEmail(user.email));
+  try {
+    const { data: al } = await supabase
+      .from("member_emails")
+      .select("email")
+      .eq("user_id", user.id);
+    for (const a of al || []) if (a?.email) set.add(canonEmail(a.email));
+  } catch {
+    /* alias lookup failed — fall back to login email only */
+  }
+  return [...set].filter(Boolean);
+};
+
+// Build a PostgREST `.or(...)` expression matching gym_members.email against any
+// of the member's emails (case-insensitive). Emails contain no %/_ wildcards.
+const emailOrExpr = (emails: string[]): string =>
+  emails.map((e) => `email.ilike.${e}`).join(",");
+
 // Get the current member's gym_members row — matched by email (Quoox/GymOS webhook
 // writes rows keyed on GymOS id + email, never sets member_id to the FitTrack auth id).
+// Matches the login email OR any linked alias email.
 export const getMyGymMember = async () => {
   const {
     data: { user },
   } = await getCurrentUser();
   if (!user?.email) return null;
+  const emails = await myMemberEmails(user);
+  if (!emails.length) return null;
   const { data: rows } = await supabase
     .from("gym_members")
     .select("*")
-    .ilike("email", user.email.toLowerCase());
+    .or(emailOrExpr(emails));
   if (!rows?.length) return null;
   // Prefer active, then paused, then the most recently ended row
   return (
@@ -1979,6 +2015,10 @@ export const getMembershipAccess = async (): Promise<{
   if (!user?.email) return { allowed: true, reason: "no-user" }; // fail-open
 
   const email = user.email.toLowerCase();
+  // Login email + any linked alias emails, so a member whose app login differs
+  // from the email GymOS holds still resolves to their real membership.
+  const emails = await myMemberEmails(user);
+  const orExpr = emailOrExpr(emails.length ? emails : [email]);
 
   // Online coaching clients (and any staff account) keep app access regardless of gym
   // membership status — they may have no gym membership, or a lapsed one, but still train
@@ -1988,7 +2028,7 @@ export const getMembershipAccess = async (): Promise<{
     const { data: meRows } = await supabase
       .from("members")
       .select("online_client")
-      .ilike("email", email)
+      .or(orExpr)
       .limit(1);
     if (meRows?.[0]?.online_client) return { allowed: true, reason: "online-client" };
   } catch {
@@ -1998,7 +2038,7 @@ export const getMembershipAccess = async (): Promise<{
   const { data: rows, error } = await supabase
     .from("gym_members")
     .select("status, ended_on, end_date, manual_inactive_at")
-    .ilike("email", email);
+    .or(orExpr);
 
   if (error) return { allowed: true, reason: "lookup-error" }; // fail-open on error
   if (!rows || rows.length === 0) return { allowed: true, reason: "unmatched" }; // not synced yet → allow

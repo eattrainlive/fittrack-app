@@ -1,0 +1,4 @@
+-- Evolt scan import for 2026-11-30 (50 scans, 16–30 Nov).
+-- The real import SQL contains member PII (emails, mobiles) and is deliberately
+-- NOT committed to the repo. Michael has the run-file in his outputs folder.
+-- Keyed by scan ID (ON CONFLICT), so re-running never duplicates.
