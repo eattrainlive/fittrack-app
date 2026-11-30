@@ -501,6 +501,48 @@ Deno.serve(async (req) => {
     if (chatId) { const { data } = await sb.from("programme_chats").select("messages").eq("id", chatId).maybeSingle(); history = (data?.messages as any[]) || []; }
     const messages: any[] = [...history, { role: "user", content: message }];
 
+    // ── MULTI-WEEK PASTE ────────────────────────────────────────────────────
+    // The coach pasted a whole block with "WEEK 1/2/3/4" banners in ONE message.
+    // Structure EACH week's text directly (verbatim — no re-authoring) into its own
+    // slot, so one paste fills every week. Skips the LLM author turn entirely.
+    const bannerRe = /(^|\n)\s*-*\s*week\s+(\d+)\b[^\n]*/gi;
+    const banners = [...String(message || "").matchAll(bannerRe)];
+    if (banners.length >= 2) {
+      const src = String(message);
+      const blocks: { no: number; text: string }[] = [];
+      for (let i = 0; i < banners.length; i++) {
+        const no = parseInt(banners[i][2]);
+        const start = (banners[i].index as number) + banners[i][0].length;
+        const end = i + 1 < banners.length ? (banners[i + 1].index as number) : src.length;
+        blocks.push({ no, text: src.slice(start, end).trim() });
+      }
+      let mw: any = null;
+      if (chatId) { const { data: d } = await sb.from("programme_chats").select("draft").eq("id", chatId).maybeSingle(); if (d?.draft && Array.isArray((d.draft as any).weeks)) mw = d.draft; }
+      if (!mw) mw = { name: (stream ? `${stream} Programme` : "Programme"), stream: stream || null, weeks: [] };
+      const maxWk = Math.max(...blocks.map((b) => b.no), Number(weeksTotal) || 0, mw.weeks.length);
+      while (mw.weeks.length < maxWk) mw.weeks.push({ week: mw.weeks.length + 1, days: [] });
+      // Structure all weeks IN PARALLEL — total time ≈ one week's call, not the
+      // sum (this is why a whole-block paste no longer times out the way it used to).
+      const unmatchedMw = new Set<string>();
+      const results = await Promise.all(blocks.map((b) => structureWeek(b.text, lib)));
+      blocks.forEach((b, i) => {
+        const days = results[i] || [];
+        if (days.length) mw.weeks[b.no - 1] = { week: b.no, days };
+        for (const d of days) for (const r of (d.rows || [])) {
+          if (!r.isSection && !(r.name && String(r.name).trim()) && r.label) unmatchedMw.add(String(r.label));
+        }
+      });
+      mw.weeks.forEach((w: any, i: number) => { w.week = i + 1; });
+      const built = blocks.map((b) => b.no).sort((a, b) => a - b);
+      let note = `Built ${built.length} week${built.length === 1 ? "" : "s"} from your paste (Week${built.length === 1 ? "" : "s"} ${built.join(", ")}). Open in editor to save.`;
+      if (unmatchedMw.size) note += `\n\n⚠️ ${unmatchedMw.size} exercise name(s) didn't match the library and won't link until added:\n${[...unmatchedMw].map((n) => `• ${n}`).join("\n")}`;
+      const outMsgs = [...history, { role: "user", content: message }, { role: "assistant", content: note }];
+      let id2 = chatId;
+      if (id2) await sb.from("programme_chats").update({ messages: outMsgs, draft: mw, updated_at: new Date().toISOString() }).eq("id", id2);
+      else { const { data } = await sb.from("programme_chats").insert({ stream, title: (message || "").slice(0, 60), messages: outMsgs, draft: mw }).select("id").single(); id2 = data?.id; }
+      return jsonResp({ chatId: id2, assistant: note, draft: mw, unmatched: [...unmatchedMw] });
+    }
+
     const state: any = { draft: draft || null };
     const data = await claude(system, messages);
     const content = data.content || [];

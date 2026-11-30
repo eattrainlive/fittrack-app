@@ -2050,3 +2050,12 @@ PUSH: draftToEditor.ts (+ Admin.tsx, planGating.ts, store.ts, Workouts.tsx). RUN
   plans/planOrder -> draftToEditor -> save auto-detects plans mode + validates -> member app renders.
 DEPLOY: coach-agent edge fn (+ generate-workout). PUSH: draftToEditor.ts, Admin.tsx, planGating.ts,
 store.ts, Workouts.tsx. RUN: plan_gating.sql.
+
+## Builder — multi-week paste splitter (one paste fills all week slots)
+- coach-agent chat turn: if the pasted message has >=2 line-start "WEEK n" banners, it splits on
+  them and structureWeek()s each block DIRECTLY into its week slot (verbatim, no LLM re-authoring),
+  saves the draft, returns a confirmation + unmatched-name list. Skips the author turn entirely.
+- Banner regex is line-start only, so inline "(Week 1: 4x8...)" strength labels don't false-trigger.
+- No client change (existing send -> sync_week passthrough returns the saved multi-week draft).
+- Single-week paste / normal chat unchanged (0 or 1 banner -> normal author flow).
+DEPLOY: coach-agent edge fn.
