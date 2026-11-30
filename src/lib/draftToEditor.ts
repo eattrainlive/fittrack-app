@@ -55,6 +55,11 @@ export interface DraftDay {
   rows?: DraftRow[];
   /** Explicit per-session day filter (overrides minDays if present). */
   dayCounts?: number[];
+  /** Plan gating (Stronger): the plans this session belongs to, e.g. [4,5], and
+   *  its 1-based position within each plan. When present the programme is saved
+   *  in "plans" mode (members see only their plan's sessions, renumbered). */
+  plans?: number[];
+  planOrder?: number;
 }
 
 export interface DraftWeek {
@@ -161,6 +166,10 @@ export const draftToEditorWorkouts = (
         exercises,
         minDays: day.minDays ?? undefined,
         dayCounts: day.dayCounts ?? dayCountsFromMinDays(day.minDays),
+        // Plan gating: carried through so the save path detects "plans" mode and
+        // the member app filters/renumbers by plan. Absent on normal minDays drafts.
+        plans: day.plans ?? undefined,
+        planOrder: day.planOrder ?? undefined,
       });
     });
   });

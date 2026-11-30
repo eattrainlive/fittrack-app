@@ -2033,3 +2033,11 @@ To set Block 3 to plans: see plan_gating.sql example (gatingMode='plans', planSt
 DEPLOY: generate-workout edge fn.  PUSH: Admin.tsx (+ earlier planGating.ts/store.ts/Workouts.tsx).
 Still remaining (minor): admin plan-tag badges + editor plans/planOrder fields; leaderboard session-id
 keying for plans mode. Review a generated Stronger sample and tune the Stronger prompt content.
+
+## Plan gating — builder IMPORT path (Michael's real workflow: paste draft -> builder -> app)
+- draftToEditor.ts: DraftDay carries plans/planOrder -> workout objects (alongside minDays/dayCounts).
+  AiCoachTab passes them into the editor; the save path auto-detects plans mode + validates.
+- The generate-workout generator changes stay (consistency) but Michael's path is the DRAFT IMPORT.
+- claude/plans_import_format.md: the exact draft format his programme-writing Claude prompt must output
+  (plans + planOrder per session, the 10-session Stronger table, validation rules, worked example).
+PUSH: draftToEditor.ts (+ Admin.tsx, planGating.ts, store.ts, Workouts.tsx). RUN: plan_gating.sql.
