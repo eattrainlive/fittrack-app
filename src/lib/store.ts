@@ -968,7 +968,10 @@ export const saveWorkoutToHistory = async (
   // dedupe: don't add if same id already exists
   if (!history.find((h: any) => h.id === newWorkout.id)) {
     history.unshift(newWorkout);
-    safeLocalSet("fittrack_history", JSON.stringify(history));
+    // Cache only the most-recent slice locally — the full history lives in the DB
+    // and re-syncs. Caching the whole lot overflows localStorage over time (which
+    // was starving other writes like fittrack_programs).
+    safeLocalSet("fittrack_history", JSON.stringify(history.slice(0, 400)));
     markDirty("history");
   }
   setSyncStatus("saving");
@@ -1683,10 +1686,12 @@ export const syncFromSupabase = async () => {
           }
         });
         if (localOnly.length > 0) enqueue("history");
-        safeLocalSet(
-          "fittrack_history",
-          JSON.stringify(Array.from(byId.values())),
-        );
+        // Cache only the most-recent 400 locally (the full history stays in the DB)
+        // so a large history can't fill localStorage and starve other writes.
+        const merged = Array.from(byId.values())
+          .sort((a: any, b: any) => String(b.date || "").localeCompare(String(a.date || "")))
+          .slice(0, 400);
+        safeLocalSet("fittrack_history", JSON.stringify(merged));
       }
       // If dirty, the flushRetryQueue above already pushed everything; don't overwrite local.
     }

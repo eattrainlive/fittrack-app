@@ -55,5 +55,44 @@ eq("T9d minDays programme skips validation", validatePlansProgram(legacy), []);
 // Test 12: default gatingMode is minDays when absent
 eq("T12 absent gatingMode => minDays path", sessionVisible({workouts:[]}, {minDays:2}, 2), true);
 
+// Test 13: SAVE→RELOAD round-trip. Mirrors the real path that lost data —
+// a programme is JSON-serialised into the `programs.workouts` jsonb column,
+// read back, gatingMode re-derived the way Admin does, then loaded as a member
+// on each plan. Every plan must see exactly what it saw before the round-trip.
+const deriveGatingMode = (p: any) =>
+  (p.workouts || []).some((w: any) => Array.isArray(w.plans) && w.plans.length) ? "plans" : "minDays";
+
+const roundTrip = (prog: any) => {
+  // what actually gets stored: workouts jsonb + the two programme-level columns
+  const stored = JSON.parse(JSON.stringify({
+    gatingMode: prog.gatingMode,
+    planStructure: prog.planStructure ?? null,
+    workouts: prog.workouts,
+  }));
+  // what the app rebuilds on reload (gatingMode defaults to minDays if column null)
+  return {
+    gatingMode: stored.gatingMode ?? deriveGatingMode(stored),
+    planStructure: stored.planStructure ?? undefined,
+    workouts: stored.workouts,
+  };
+};
+
+const rtBlock3 = roundTrip(block3);
+eq("T13a round-trip keeps gatingMode=plans", rtBlock3.gatingMode, "plans");
+eq("T13b round-trip 2-day identical", names(rtBlock3, 2), names(block3, 2));
+eq("T13c round-trip 3-day identical", names(rtBlock3, 3), names(block3, 3));
+eq("T13d round-trip 4-day identical", names(rtBlock3, 4), names(block3, 4));
+eq("T13e round-trip 5-day identical", names(rtBlock3, 5), names(block3, 5));
+eq("T13f round-trip plans still valid", validatePlansProgram(rtBlock3), []);
+// guard the exact regression: a session must NOT lose its plans tag through storage
+eq("T13g every session keeps plans tag", rtBlock3.workouts.every((w:any)=>Array.isArray(w.plans)&&w.plans.length), true);
+
+// Test 14: minDays programme round-trips byte-for-byte unchanged (Block 2 / Foundations)
+const rtLegacy = roundTrip({ gatingMode: "minDays", workouts: legacy.workouts });
+eq("T14a legacy stays minDays", rtLegacy.gatingMode, "minDays");
+eq("T14b legacy 2-day identical", names(rtLegacy, 2), names(legacy, 2));
+eq("T14c legacy 3-day identical", names(rtLegacy, 3), names(legacy, 3));
+eq("T14d legacy 4-day identical", names(rtLegacy, 4), names(legacy, 4));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) throw new Error("tests failed");

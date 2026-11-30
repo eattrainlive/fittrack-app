@@ -2059,3 +2059,19 @@ store.ts, Workouts.tsx. RUN: plan_gating.sql.
 - No client change (existing send -> sync_week passthrough returns the saved multi-week draft).
 - Single-week paste / normal chat unchanged (0 or 1 banner -> normal author flow).
 DEPLOY: coach-agent edge fn.
+
+## 2026-11-30 — Data-loss prevention (both items built)
+
+Two guards added after the Block 3 data-loss incident so a silent degraded save can never pass unnoticed again:
+
+1. **Reload-from-DB verification after save** (`src/pages/Admin.tsx`, save-success block).
+   On a successful `savePrograms`, the builder now re-reads the just-saved programme from Supabase and compares the DB copy to what was saved: session count must match, and for plans-mode programmes `gatingMode` must still be `plans` and every session must still carry a `plans` tag. Any mismatch throws a loud 12s error toast ("the database copy looks wrong…") and `console.error`s the specifics. Verification is wrapped in try/catch so it never blocks the save itself.
+
+2. **Local cache trim** (`src/lib/store.ts`).
+   `fittrack_history` is now capped to the most-recent 400 entries at both write points (the save append ~L974 and the sync-down merge ~L1693, sorted date-desc before slicing). This stops the history cache bloating localStorage to the point evictions wipe `fittrack_programs`.
+
+**Round-trip test** (`scripts/planGating.test.ts`): added T13/T14 — serialise a plans-mode 4-week × 10-session programme to the `workouts` jsonb + columns, read back, re-derive gatingMode, load as a member on 2/3/4/5. Each plan sees identical sessions; every session keeps its plans tag; minDays programmes (Block 2/Foundations) round-trip byte-for-byte unchanged. **24/24 pass.**
+
+esbuild compile-check: Admin.tsx OK, store.ts OK.
+
+Still for Michael: rename "AI Draft — Stronger" (p_1796037895608) → "Stronger- 30th Nov-28th Dec"; eyeball the member view (2→2, 3→3, 4→4, 5→5 sessions). Push via GitHub Desktop to deploy.

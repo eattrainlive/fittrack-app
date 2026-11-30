@@ -1673,13 +1673,45 @@ const Admin = () => {
 
       setPrograms(updated);
       const isEdit = !!editingProgramId;
-      savePrograms(updated).then((r) => {
-        if (r.success)
-          toast.success(isEdit ? "Program updated!" : "Program added!");
-        else
+      savePrograms(updated).then(async (r) => {
+        if (!r.success) {
           toast.warning(
             "Saved locally — cloud sync failed. It will retry automatically.",
           );
+          return;
+        }
+        toast.success(isEdit ? "Program updated!" : "Program added!");
+        // Reload-from-DB verification: read back what ACTUALLY landed in the
+        // database and compare to what we saved, so a silent partial/degraded
+        // save (e.g. sessions or plans dropped) is surfaced immediately instead
+        // of discovered later.
+        try {
+          const expectedSessions = (newProg.workouts || []).length;
+          const expectPlans = newProg.gatingMode === "plans";
+          const { data: saved } = await supabase
+            .from("programs")
+            .select('workouts, "gatingMode"')
+            .eq("id", newProg.id)
+            .maybeSingle();
+          const got = (saved?.workouts as any[]) || [];
+          const problems: string[] = [];
+          if (got.length !== expectedSessions)
+            problems.push(`sessions ${got.length}/${expectedSessions}`);
+          if (expectPlans) {
+            if ((saved as any)?.gatingMode !== "plans") problems.push("gatingMode lost");
+            const missingPlans = got.some((w: any) => !Array.isArray(w.plans) || !w.plans.length);
+            if (missingPlans) problems.push("plan tags dropped");
+          }
+          if (problems.length) {
+            console.error("Programme save verification FAILED:", problems, newProg.id);
+            toast.error(
+              `Saved, but the database copy looks wrong (${problems.join(", ")}). Don't rely on it — tell your developer.`,
+              { duration: 12000 },
+            );
+          }
+        } catch (e) {
+          console.warn("save verification skipped:", e);
+        }
       });
     }
 
