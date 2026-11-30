@@ -1747,6 +1747,10 @@ const Admin = () => {
           day: w.day,
           minDays: w.minDays,
           dayCounts: w.dayCounts,
+          // Plan gating: MUST carry these through the editor, else opening + saving
+          // a plans-mode programme strips them and reverts it to minDays.
+          plans: w.plans,
+          planOrder: w.planOrder,
           date: w.date,
           exercises: w.exercises.map((e: any, eIdx: number) => ({
             id: Date.now() + eIdx + Math.random(),
