@@ -110,6 +110,7 @@ import {
 } from "@/lib/customWorkouts";
 import { PreviewExerciseRow } from "@/components/PreviewExerciseRow";
 import { FreestyleBlock } from "@/components/FreestyleBlock";
+import { visibleSessionsForWeek, sessionVisible } from "@/lib/planGating";
 import { BlockLeaderboardDialog } from "@/components/BlockLeaderboardDialog";
 import { AmrapLogSet } from "@/components/AmrapLogSet";
 
@@ -745,22 +746,10 @@ const Workouts = () => {
       new Set(template.workouts.map((w: any) => w.week)),
     ).sort();
     const firstWeek = weeks[0] || 1;
-    const weekWorkouts = template.workouts.filter(
-      (w: any) => w.week === firstWeek,
-    );
-    const validSessions = weekWorkouts.filter((w: any) =>
-      w.dayCounts
-        ? w.dayCounts.includes(days)
-        : !w.minDays || w.minDays <= days,
-    );
-    return validSessions
-      .map((w: any) =>
-        w.name &&
-        !w.name.toLowerCase().startsWith("week ") &&
-        !w.name.toLowerCase().startsWith("day ")
-          ? w.name
-          : `Day ${w.day}`,
-      )
+    // Plan-aware: in plans mode shows the member's renumbered Day labels; in
+    // minDays mode identical to before.
+    return visibleSessionsForWeek(template, template.workouts, firstWeek, days)
+      .map((s: any) => s.displayName)
       .join(" + ");
   };
 
@@ -778,6 +767,8 @@ const Workouts = () => {
       stream: template.stream,
       type: template.type,
       weekNotes: template.weekNotes,
+      gatingMode: template.gatingMode,
+      planStructure: template.planStructure,
     };
     setActiveProgram(newActive);
     await saveActiveProgram(newActive);
@@ -799,6 +790,8 @@ const Workouts = () => {
       stream: template.stream,
       type: template.type,
       weekNotes: template.weekNotes,
+      gatingMode: template.gatingMode,
+      planStructure: template.planStructure,
     };
     setActiveProgram(newActive);
     saveActiveProgram(newActive);
@@ -1515,6 +1508,8 @@ const Workouts = () => {
                     w: any,
                     globalIdx: number,
                     dayIdx: number,
+                    displayName?: string,
+                    displayDay?: number,
                   ) => {
                     const isCompleted =
                       activeProgram &&
@@ -1552,14 +1547,15 @@ const Workouts = () => {
                           <div>
                             <div className="text-xs text-muted-foreground font-bold uppercase tracking-wider mb-0.5">
                               {weekLabel(selectedTemplate, w.week)} · Day{" "}
-                              {w.day}
+                              {displayDay ?? w.day}
                             </div>
                             <div className="font-bold leading-tight">
-                              {w.name &&
-                              !w.name.toLowerCase().startsWith("week ") &&
-                              !w.name.toLowerCase().startsWith("day ")
-                                ? w.name
-                                : `Day ${w.day}`}
+                              {displayName ??
+                                (w.name &&
+                                !w.name.toLowerCase().startsWith("week ") &&
+                                !w.name.toLowerCase().startsWith("day ")
+                                  ? w.name
+                                  : `Day ${w.day}`)}
                             </div>
                           </div>
                         </div>
@@ -1571,16 +1567,16 @@ const Workouts = () => {
                   };
 
                   const history = getWorkoutHistory();
-                  const thisWeekWorkouts = selectedTemplate.workouts
-                    .map((w: any, i: number) => ({ w, i }))
-                    .filter(
-                      (x: any) =>
-                        x.w.week === currentWeek &&
-                        (x.w.dayCounts
-                          ? x.w.dayCounts.includes(preferredDays)
-                          : !x.w.minDays || x.w.minDays <= preferredDays),
-                    )
-                    .sort((a: any, b: any) => a.w.day - b.w.day); // Ensure day order
+                  // Plan-aware visibility + ordering + labels. In minDays mode this
+                  // is identical to before (dayCounts/minDays, sorted by day, legacy
+                  // names); in plans mode it filters by plans, orders by planOrder,
+                  // and relabels Day 1..k for the member's plan.
+                  const thisWeekWorkouts = visibleSessionsForWeek(
+                    selectedTemplate,
+                    selectedTemplate.workouts,
+                    currentWeek,
+                    preferredDays,
+                  );
 
                   const processedWorkouts = thisWeekWorkouts.map((x: any) => {
                     const isCompleted = history.some(
@@ -1648,6 +1644,8 @@ const Workouts = () => {
                                   processedWorkouts[nextUpIndex].w,
                                   processedWorkouts[nextUpIndex].i,
                                   nextUpIndex,
+                                  processedWorkouts[nextUpIndex].displayName,
+                                  processedWorkouts[nextUpIndex].displayDay,
                                 )}
                               </div>
                             )}
@@ -1673,7 +1671,7 @@ const Workouts = () => {
                                             x.isCompleted ? "opacity-60" : ""
                                           }
                                         >
-                                          {renderWorkoutCard(x.w, x.i, idx)}
+                                          {renderWorkoutCard(x.w, x.i, idx, x.displayName, x.displayDay)}
                                         </div>
                                       </div>
                                     );
@@ -1697,16 +1695,12 @@ const Workouts = () => {
                         {Array.from({
                           length: selectedTemplate.weeks || 1,
                         }).map((_, weekIdx) => {
-                          const weekWorkouts = selectedTemplate.workouts
-                            .map((w: any, i: number) => ({ w, i }))
-                            .filter(
-                              (x: any) =>
-                                x.w.week === weekIdx + 1 &&
-                                (x.w.dayCounts
-                                  ? x.w.dayCounts.includes(preferredDays)
-                                  : !x.w.minDays ||
-                                    x.w.minDays <= preferredDays),
-                            );
+                          const weekWorkouts = visibleSessionsForWeek(
+                            selectedTemplate,
+                            selectedTemplate.workouts,
+                            weekIdx + 1,
+                            preferredDays,
+                          );
 
                           if (weekWorkouts.length === 0) return null;
 
@@ -1717,7 +1711,7 @@ const Workouts = () => {
                               </h4>
                               <div className="space-y-2">
                                 {weekWorkouts.map((x: any, dayIdx: number) =>
-                                  renderWorkoutCard(x.w, x.i, dayIdx),
+                                  renderWorkoutCard(x.w, x.i, dayIdx, x.displayName, x.displayDay),
                                 )}
                               </div>
                             </div>

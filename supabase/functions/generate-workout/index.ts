@@ -38,7 +38,11 @@ const corsHeaders = {
 const MODEL = "claude-sonnet-5";
 const MAX_TOKENS = 12000;
 
-type MenuEntry = { type: string; dayCounts: number[] };
+// `plans`/`planOrder` are set on plan-gated streams (Stronger). On those the member
+// sees ONLY the sessions whose `plans` includes their chosen days, renumbered by
+// planOrder. `dayCounts` mirrors `plans` as a safe fallback. Other streams keep
+// the legacy minDays/dayCounts stacking.
+type MenuEntry = { type: string; dayCounts: number[]; plans?: number[]; planOrder?: number };
 const STREAM_MENUS: Record<string, MenuEntry[]> = {
   // Beginner on-ramp — cumulative full-body subsets
   Foundations: [
@@ -48,15 +52,20 @@ const STREAM_MENUS: Record<string, MenuEntry[]> = {
     { type: "Strength + Easy Cardio", dayCounts: [4, 5] },
     { type: "Move & Recover", dayCounts: [5] },
   ],
-  // Push / Pull / Legs (+ Mobility & Cardio + Full Body); 2-day = two Full Body sessions
+  // PLAN-GATED (gatingMode="plans"): each plan gets its OWN sessions, not a stack.
+  // 2-day = two full-body; 3-day = its own 3-session split; 4 & 5-day = upper/lower,
+  // with a 5th "Delts/Arms/weak points" session added only for 5-day.
   Stronger: [
-    { type: "Full Body A", dayCounts: [2] },
-    { type: "Full Body B", dayCounts: [2] },
-    { type: "Push", dayCounts: [3, 4, 5] },
-    { type: "Pull", dayCounts: [3, 4, 5] },
-    { type: "Legs", dayCounts: [3, 4, 5] },
-    { type: "Mobility & Cardio", dayCounts: [4, 5] },
-    { type: "Full Body", dayCounts: [5] },
+    { type: "2-Day A", dayCounts: [2], plans: [2], planOrder: 1 },
+    { type: "2-Day B", dayCounts: [2], plans: [2], planOrder: 2 },
+    { type: "3-Day 1", dayCounts: [3], plans: [3], planOrder: 1 },
+    { type: "3-Day 2", dayCounts: [3], plans: [3], planOrder: 2 },
+    { type: "3-Day 3", dayCounts: [3], plans: [3], planOrder: 3 },
+    { type: "Day 1 – Lower A", dayCounts: [4, 5], plans: [4, 5], planOrder: 1 },
+    { type: "Day 2 – Upper A", dayCounts: [4, 5], plans: [4, 5], planOrder: 2 },
+    { type: "Day 3 – Lower B", dayCounts: [4, 5], plans: [4, 5], planOrder: 3 },
+    { type: "Day 4 – Upper B", dayCounts: [4, 5], plans: [4, 5], planOrder: 4 },
+    { type: "Day 5 – Delts, Arms & Weak Points", dayCounts: [5], plans: [5], planOrder: 5 },
   ],
   // Functional / hybrid — cumulative
   Fusion: [
@@ -87,18 +96,45 @@ function dayCountsFor(stream: string, day: number): number[] {
   return m[(day - 1) % m.length].dayCounts;
 }
 
+// ── Plan gating (Stronger) ───────────────────────────────────────────────────
+// Streams whose generated programmes use gatingMode="plans" (each plan has its
+// own sessions). Only Stronger today; adding a stream here makes its new
+// programmes plan-gated without other code changes.
+const PLANS_STREAMS = new Set<string>(["Stronger"]);
+function isPlansStream(stream: string): boolean {
+  return PLANS_STREAMS.has(stream);
+}
+function plansFor(stream: string, day: number): number[] | undefined {
+  const m = menuFor(stream);
+  return m[(day - 1) % m.length].plans;
+}
+function planOrderFor(stream: string, day: number): number | undefined {
+  const m = menuFor(stream);
+  return m[(day - 1) % m.length].planOrder;
+}
+// planStructure = { "2":2, "3":3, ... } derived from the menu (sessions per plan).
+function planStructureFor(stream: string): { plans: Record<string, number> } | null {
+  if (!isPlansStream(stream)) return null;
+  const counts: Record<string, number> = {};
+  for (const e of menuFor(stream)) {
+    for (const p of e.plans || []) counts[String(p)] = (counts[String(p)] || 0) + 1;
+  }
+  return { plans: counts };
+}
+
 const SYSTEM_PROMPT = `You are the head coach's programming assistant for Eat Train Live. Build workouts and programmes in the house style, selecting ONLY from the provided exercise library (reference exercises by their id). Follow these skeletons exactly and use these exact section names.
 
 Streams:
 - Foundations (BEGINNER on-ramp, full-body, LOW volume - a complete-beginner programme, NOT a Stronger programme): Warm Up/Mobility (a 3-minute easy cardio machine + 3 mobility/activation drills) -> Main Work (EXACTLY 4 movements covering squat / hinge / push / pull) -> Core & Finish (1-2 simple core/carry moves PLUS a short easy cardio finisher - calories or metres on a machine, e.g. "12-15 cal easy Bike/Row" or "200m Ski", or a general cardio move like 40s march / step-ups / mountain climbers). Main Work is STRAIGHT SETS only: 2-3 sets x 8-15 reps, RPE 6-7, rest 60-90s; put a simple tempo and a short coaching cue in each item's staffNotes. Day types: Full Body A (squat + horizontal push + horizontal pull + core), Full Body B (hinge + vertical/incline push + vertical pull + carry), Full Body C (split squat/step-up + mixed push/pull, more single-leg), Strength + Easy Cardio (2 simple compounds + "Easy Conditioning": gentle machine intervals ~1:2, RPE 6), Move & Recover ("Mobility Flow" 6-8 drills + "Zone 2" easy machine 20-30 min). FOUNDATIONS RULES (hard): ONLY beginner-friendly machine/dumbbell/cable/band/bodyweight movements; NEVER barbell back/front squat, deadlift, bench press, overhead/push press, Olympic lifts, Nordic curls, GHD, pull-ups/chin-ups, pistols, renegade rows, get-ups, box jumps, sleds; NO supersets, NO AMRAP/EMOM/metcon, NO low-rep strength; MAX 4 Main Work movements; reps 8-15 only. Section names: Warm Up/Mobility, Main Work, Core & Finish, Easy Conditioning, Mobility Flow, Zone 2 — never Strength Blocks/Pump City/Fire Up/Block 1/10 Min AMRAP/MetCon.
-- Stronger (strength & hypertrophy, PUSH / PULL / LEGS split): every strength session = Warm Up/Mobility (3-min easy cardio + 3 mobility) -> Fire Up (2 activation) -> Strength Blocks (4-5; EXACTLY 4 on Push) -> Pump City (all-round arms & shoulders pump, 2-3 moves x3 sets) or Core (2). CRITICAL - the MAIN compound (first Strength Blocks exercise) MUST match the day's pattern (use the exercise movementType tags to choose it):
-  * PUSH day (chest/shoulders/triceps) - main compound MUST be an UPPER-BODY PRESS (movementType Push): Bench Press, DB Bench Press, Incline Bench/DB Press, Strict/Overhead Press or Push Press (4x5-8, build to working weight) -> a second press (incline/DB) 3x8-10 -> an OVERHEAD/SHOULDER press (Seated/Strict/Arnold/DB shoulder press, movementType "Vertical Push") 3x8-10 -> shoulders (lateral raise) 3x12-15 -> then a Pump City block (all-round arms & shoulders - see the PUMP CITY rule below). Push day Strength Blocks MUST contain EXACTLY 4 exercises and MUST include a Vertical Push overhead press (not just lateral raises). NEVER a squat or deadlift on Push day.
-  * PULL day (back/rear delts/biceps) - main compound MUST be a DEADLIFT VARIATION or HEAVY PULL (movementType Hip or Pull): Deadlift (conventional/sumo/trap-bar), heavy Barbell/Pendlay Row, or Weighted Pull-Up (4x5-8) -> vertical pull (pull-up / lat pulldown) 3x8-10 -> horizontal row 3x10-12 -> rear delt / face pull 3x12-15 -> then a Pump City block (all-round arms & shoulders - see the PUMP CITY rule below).
-  * PUMP CITY (on BOTH Push and Pull days - this is an ALL-ROUND ARMS & SHOULDERS pump; do NOT tie it to the day's push/pull theme): choose 2-3 Accessory-tagged ISOLATION moves that TOGETHER hit DIFFERENT muscles across biceps, triceps and shoulders (side/rear delts) - e.g. biceps + triceps, or biceps + triceps + a delt. NEVER two of the same muscle. 3 sets x 12-15, controlled and close to failure; pair antagonists where sensible (a curl with a triceps extension). Vary the choices week to week.
-  * LEGS day (quads/hams/glutes/calves) - main compound MUST be a SQUAT VARIATION (movementType Knee): Back Squat, Front Squat, Hack Squat or Leg Press (4x5-8) -> a hinge or single-leg accessory (RDL, Bulgarian split squat, walking lunge) 3x8-10 -> quad/ham/glute accessory 3x10-12 -> calves 2-3x12-15 -> Core x2. (Deadlift belongs on PULL day, not here.)
-  * MOBILITY & CARDIO (active recovery): Mobility Flow 6-8 -> Zone 2 20-30 min easy or easy 1:2 intervals - NO strength.
-  * FULL BODY (mix: one push compound + one pull compound + one legs compound + one accessory/carry ~3x8-10 -> short Conditioning finisher / Core).
-  * FULL BODY A and FULL BODY B (a two-session full-body week - A leans squat + horizontal push/pull, B leans hinge/deadlift + vertical push/pull, so together they cover every pattern).
+- Stronger (strength & hypertrophy, PLAN-GATED upper/lower): every strength session = Warm Up/Mobility (3-min easy cardio + 3 mobility) -> Fire Up (2 activation) -> Strength Blocks (4-5) -> Pump City (all-round arms & shoulders pump, 2-3 moves x3 sets) or Core (2). The three plans are INDEPENDENT tracks (a 2-day member only does the 2-Day sessions, a 3-day member only the 3-Day sessions, a 4/5-day member only Lower/Upper) - members do NOT stack them. The session NAME tells you its job; the MAIN compound (first Strength Blocks exercise) MUST match it (use the exercise movementType tags):
+  * "Day 1 – Lower A" (squat-led): main = a SQUAT variation (movementType Knee: Back/Front/Hack Squat or Leg Press) 4x5-8 -> a single-leg or hinge accessory (Bulgarian split squat, walking lunge, RDL) 3x8-10 -> a quad + glute accessory 3x10-12 -> calves 2-3x12-15 -> Core x2.
+  * "Day 3 – Lower B" (hinge-led): main = a DEADLIFT/HINGE variation (movementType Hip: conventional/sumo/trap-bar Deadlift or heavy RDL) 4x5-8 -> a squat or split-squat accessory 3x8-10 -> a hamstring + glute accessory 3x10-12 -> calves 2-3x12-15 -> Core x2.
+  * "Day 2 – Upper A" (horizontal-press led): main = a horizontal PRESS (Bench/DB Bench/Incline) 4x5-8 -> a vertical PULL (pull-up / lat pulldown) 3x8-10 -> a horizontal ROW 3x10-12 -> an overhead press 3x8-10 -> lateral/rear delts 3x12-15.
+  * "Day 4 – Upper B" (vertical-press led): main = an OVERHEAD PRESS (Strict/Push/DB Shoulder Press, movementType Vertical Push) 4x5-8 -> a horizontal PRESS (incline/DB) 3x8-10 -> a horizontal ROW 3x8-10 -> a vertical PULL 3x10-12 -> rear/side delts 3x12-15. Balance total push:pull across Upper A + Upper B.
+  * "Day 5 – Delts, Arms & Weak Points" (5-day ONLY, NO heavy compound): 5-6 isolation/pump moves spread across side delts, rear delts, biceps and triceps PLUS 1-2 weak-point accessories; 3-4 sets x 10-20 close to failure; antagonist supersets welcome. This is extra 5th-day volume, not a main lift day.
+  * "2-Day A" and "2-Day B" (the WHOLE 2-day plan, full body each): A leans SQUAT + horizontal push/pull; B leans HINGE/DEADLIFT + vertical push/pull; together they cover squat, hinge, horizontal+vertical push and pull. 4-5 compounds 3-4x6-10 + a short Core.
+  * "3-Day 1", "3-Day 2", "3-Day 3" (the WHOLE 3-day plan): 1 = LOWER (squat-led), 2 = UPPER (press + pull balanced), 3 = FULL BODY / posterior (a hinge + a push + a pull + arms). Hypertrophy focus, 4-5 blocks each.
+  * PUMP CITY (an ALL-ROUND arms & shoulders pump, not tied to the session theme): 2-3 Accessory isolation moves hitting DIFFERENT muscles across biceps, triceps and delts (never two of the same), 3x12-15 close to failure, antagonist pairs where sensible, varied week to week.
   Put a TEMPO + coaching cue in staffNotes; rest 2:00-2:30 on mains, ~1:00 on accessories; %1RM or RPE on the main lift and note "build to working weight". Wave the main lift across the block (4x5 -> 4x5+load -> 5x3 -> deload) and creep accessory volume before a deload. Supersets (linkedToNext:true) on antagonist pairs only, never the main heavy lift.
 - Fusion (functional/hybrid): Lower Focus / Upper Focus / Full Body / Engine / Conditioning. Warm Up (3, freestyle mobility) -> Fire Up (2-3, tracked activation/plyo) -> Block 1 (ONE heavy compound, %1RM, build to working weight) -> two "10 Min AMRAP" blocks (couplets/triplets, %-based, with a pacing note in the section description) -> Conditioning (short erg finisher). Engine/Conditioning days are pure conditioning: erg warm-up rounds -> EMOM/AMRAP blocks with rest between.
 - Performance (HYBRID ATHLETE — concurrent STRENGTH + hard ENGINE, HYROX/functional flavour, athletic & complex movements incl Olympic-lift variations). CRITICAL interference rule: heavy lower-body strength and the hard interval engine are on DIFFERENT sessions; strength-day engine finishers stay moderate (6-10 min), not a full metcon. Sessions:
@@ -452,11 +488,12 @@ const ENGINE_RULES = `ENGINE / CONDITIONING DESIGN (Performance MetCon/Engine da
 - LONG engine (40-55 min): use STACKED blocks split by "Rest 5 Mins", OR a Rest station inside a long EMOM (e.g. 3 work + 1 Rest), OR a capped single piece - NEVER an unbroken 40-min grind. The longer the piece, the more erg/carry-dominant (less impact/plyo).
 - SCORING & PACING: state a score ("Score = Total Cals", "For Time", "Time Cap X Mins"); mark a scored station "Max Cal [machine]". Put a PACING NOTE on EVERY engine block (effort/RPE, "settle into a pace you can repeat"). Dual male/female loads (@24/16kg, 18/12 cal) and per-side (10/10) notation.`;
 
-const STRONGER_RULES = `STRONGER (hypertrophy PPL) specifics:
+const STRONGER_RULES = `STRONGER (hypertrophy, plan-gated upper/lower) specifics:
 - NO contrast pairing and NO olympic/power work. Use ANTAGONIST SUPERSETS (push<->pull) on secondary/accessory work for density.
 - Hypertrophy emphasis: one heavier strength anchor (4x5-8) then higher-rep accessories (3x10-15) taken CLOSE to failure (the growth driver).
-- BALANCE each day via the Horizontal/Vertical push-pull tags: PUSH = a horizontal press AND a vertical (overhead) press; PULL = a vertical pull AND a horizontal row; LEGS = a knee (squat) AND a hinge AND a single-leg.
-- Conditioning is AEROBIC ONLY (Mobility & Cardio day = Zone 2 / easy intervals) - never metcon/AMRAP/EMOM in Stronger.`;
+- BALANCE via the Horizontal/Vertical push-pull tags: across Upper A + Upper B include a horizontal press AND a vertical press, and a vertical pull AND a horizontal row; Lower A is squat-led (Knee), Lower B is hinge-led (Hip).
+- The 2-day and 3-day plans are each SELF-CONTAINED and must cover all major patterns within their own sessions (don't assume the member also does the upper/lower days).
+- Conditioning is AEROBIC ONLY if present - never metcon/AMRAP/EMOM in Stronger.`;
 
 const FUSION_RULES = `FUSION (strength-endurance hybrid) - the KEY correction:
 - The AMRAP couplets are built from LOADED antagonist strength/hypertrophy movements (e.g. 10 DB Bench Press + 10 Bent Over Rows), NOT cardio. The constant back-and-forth of an antagonist pair (push<->pull, squat<->hinge) is what drives the heart rate. Cardio/gymnastic may be a THIRD accent move only, never the couplet base.
@@ -625,9 +662,15 @@ serve(async (req) => {
       filterStrengthBlocks(cell, exercises); // no conditioning-only moves inside a Strength Block / Block 1
       snapReps(cell); // clean rep values (4,5,6,8,10,12,15,20) - no 7/9/11/13/14
       ensureCardioWarmup(cell, cardioIds, cardioSet, (gw.day || 1) - 1, mobilityIds); // exactly ONE 3-min cardio, then EXACTLY 3 mobility
-      cell.name = dayTypeFor(stream, gw.day || 1);        // theme title (Push, Full Body A, ...)
+      cell.name = dayTypeFor(stream, gw.day || 1);        // theme title (e.g. "Day 1 – Lower A")
       cell.dayCounts = dayCountsFor(stream, gw.day || 1);  // which training frequencies show this session
-      if (stream === "Stronger") enforcePushStrength(cell, exercises); // Push day: 4 strength incl. an overhead press
+      if (isPlansStream(stream)) {
+        // Plan-gated: a member on N days sees only sessions whose plans include N,
+        // ordered by planOrder. The member app relabels them Day 1..k per plan.
+        cell.plans = plansFor(stream, gw.day || 1);
+        cell.planOrder = planOrderFor(stream, gw.day || 1);
+      }
+      if (stream === "Stronger") enforcePushStrength(cell, exercises); // guard (no-op for non-push sessions)
       if (isFoundations) addFoundationsRegressions(cell, exercises, enrich); // beginner "easier option" cues on Main Work
       return cell;
     };
@@ -681,7 +724,10 @@ ${ITEM_SHAPES}`;
       throw new Error(`Unknown action: ${action}`);
     }
 
-    return new Response(JSON.stringify({ workouts: updated }), {
+    // Tell the client how this programme is gated so it stamps the programme.
+    const gatingMode = isPlansStream(stream) ? "plans" : "minDays";
+    const planStructure = planStructureFor(stream);
+    return new Response(JSON.stringify({ workouts: updated, gatingMode, planStructure }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,
     });

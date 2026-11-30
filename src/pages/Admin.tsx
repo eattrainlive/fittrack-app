@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { validatePlansProgram } from "@/lib/planGating";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -1595,6 +1596,20 @@ const Admin = () => {
         }
       });
     } else {
+      // Plan gating: if the generated sessions carry `plans` (Stronger), this is a
+      // plans-mode programme. Derive planStructure (sessions per plan) from week 1.
+      const isPlans = progWorkouts.some(
+        (w: any) => Array.isArray(w.plans) && w.plans.length,
+      );
+      const planStructure = (() => {
+        if (!isPlans) return undefined;
+        const firstWeek = progWorkouts[0]?.week ?? 1;
+        const counts: Record<string, number> = {};
+        for (const w of progWorkouts.filter((x: any) => x.week === firstWeek))
+          for (const p of w.plans || [])
+            counts[String(p)] = (counts[String(p)] || 0) + 1;
+        return { plans: counts };
+      })();
       const newProg = {
         id: editingProgramId || "p_" + Date.now(),
         name: newProgName,
@@ -1604,6 +1619,8 @@ const Admin = () => {
         start_date: week1Start,
         coverImage: newProgCover,
         type: newProgType,
+        gatingMode: isPlans ? "plans" : "minDays",
+        planStructure,
         weeks:
           newProgType === "GroupPT"
             ? 12
@@ -1628,11 +1645,22 @@ const Admin = () => {
             day: w.day,
             minDays: w.minDays,
             dayCounts: w.dayCounts,
+            plans: w.plans,
+            planOrder: w.planOrder,
             date: w.date,
             exercises,
           };
         }),
       };
+
+      // Plans-mode programmes are validated against their own planStructure before
+      // save (minDays programmes skip this). Reject with a clear message.
+      const planErrors = validatePlansProgram(newProg);
+      if (planErrors.length) {
+        toast.error("Plan structure invalid: " + planErrors[0]);
+        console.warn("Plan validation errors:", planErrors);
+        return;
+      }
 
       let updated;
       if (editingProgramId) {

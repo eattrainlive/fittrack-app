@@ -2003,3 +2003,33 @@ RUN order: phase1_foundations → phase1b_branding → phase2_gym_id → phase2b
   Seed, Suspend/reactivate. Route added in App.tsx (both Routes blocks).
 RUN: platform_admins.sql   DEPLOY: manage-gyms edge fn   PUSH: platformGyms.ts, Platform.tsx, App.tsx
 NEXT: per-gym feature_settings (composite key) so challenges/flags + full content seed work per gym.
+
+## Plan-gated session visibility (Stronger Block 3) — core DONE, admin/leaderboard remaining
+- NEW src/lib/planGating.ts: gatingMode/sessionVisible/visibleSessionsForWeek(filter+order+relabel)/
+  visibleCount/validatePlansProgram. minDays path byte-identical (incl existing dayCounts). plans path
+  filters by `plans`, orders by planOrder, relabels Day1..k keeping emphasis subtitle.
+- scripts/planGating.test.ts: 13/13 pass (acceptance 1-6,9,12 + minDays-unchanged).
+- plan_gating.sql: add programs."gatingMode" (default 'minDays') + "planStructure" jsonb; backfill all
+  existing to minDays. (plans/planOrder ride inside workouts jsonb — no schema change.)
+- store.ts savePrograms whitelist carries gatingMode/planStructure.
+- Workouts.tsx: all member filter/label/completion sites now route through visibleSessionsForWeek
+  (this-week render, Full Library, chooser preview); activeProgram carries gatingMode/planStructure;
+  completion denominator = visible count; renderWorkoutCard relabels in plans mode.
+- REMAINING (next stage): admin editor plans/planOrder fields + plan-tag badges; wire validatePlansProgram
+  into the save/import boundary; leaderboard/report keying on session id (not "Day N") for plans mode.
+RUN: plan_gating.sql   PUSH: planGating.ts, store.ts, Workouts.tsx (+ scripts/planGating.test.ts)
+To set Block 3 to plans: see plan_gating.sql example (gatingMode='plans', planStructure {2:2,3:3,4:4,5:5}).
+
+## Plan gating — AI generator now builds plans-mode Stronger (all future Stronger blocks)
+- generate-workout: Stronger menu swapped to the 10-session plan layout (2-Day A/B, 3-Day 1-3,
+  Lower A/Upper A/Lower B/Upper B, Delts) tagged plans+planOrder; PLANS_STREAMS={Stronger};
+  finishCell sets cell.plans/planOrder; response returns gatingMode+planStructure; Stronger PROMPT
+  rewritten PPL->upper/lower (independent 2/3/4-5 day tracks, per-session main-compound rules).
+- Admin.tsx: carries plans/planOrder through the save map; sets programme gatingMode='plans' +
+  derived planStructure when sessions carry plans; validatePlansProgram() gate rejects bad plans-mode
+  saves. Other streams unchanged (minDays).
+- Net: every NEW Stronger block generated is plans-mode automatically; Blocks 1-2 + all other streams
+  untouched (already minDays).
+DEPLOY: generate-workout edge fn.  PUSH: Admin.tsx (+ earlier planGating.ts/store.ts/Workouts.tsx).
+Still remaining (minor): admin plan-tag badges + editor plans/planOrder fields; leaderboard session-id
+keying for plans mode. Review a generated Stronger sample and tune the Stronger prompt content.

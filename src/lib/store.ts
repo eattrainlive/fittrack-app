@@ -774,6 +774,10 @@ export const savePrograms = async (
           if (p.days !== undefined) w.days = p.days;
           if (p.workouts !== undefined) w.workouts = p.workouts;
           if (p.weekNotes !== undefined) w.weekNotes = p.weekNotes;
+          // Plan-gating: programme-level mode + structure. (Per-session plans/
+          // planOrder ride inside the workouts jsonb above.)
+          if (p.gatingMode !== undefined) w.gatingMode = p.gatingMode;
+          if (p.planStructure !== undefined) w.planStructure = p.planStructure;
           return w;
         });
         let { error } = await supabase
