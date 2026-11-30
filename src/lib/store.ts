@@ -1635,22 +1635,16 @@ export const syncFromSupabase = async () => {
               extraData = JSON.parse(extraSetting.value);
             } catch (e) {}
           }
-          const merged: any = { ...extraData, ...p };
-          // A failed-save fallback can leave the programs row with NULL/empty workouts
-          // while the real sessions sit in prog_extras — never let the empty DB value
-          // clobber them. (This also recovers programmes damaged before this fix.)
-          if (
-            (!Array.isArray(merged.workouts) || merged.workouts.length === 0) &&
-            Array.isArray(extraData.workouts) &&
-            extraData.workouts.length > 0
-          ) {
-            merged.workouts = extraData.workouts;
+          // Overlay ONLY the DB row's non-null fields onto the stash. A healthy row
+          // overrides everything (stash ignored); a row damaged by a failed-save
+          // fallback (NULLed workouts/stream/etc.) keeps those fields from the stash
+          // instead of being clobbered by NULL. This recovers programmes damaged
+          // before this fix (e.g. Block 3's 40 sessions + gatingMode live in extras).
+          const nonNull: any = {};
+          for (const [k, v] of Object.entries(p)) {
+            if (v !== null && v !== undefined) nonNull[k] = v;
           }
-          if (merged.gatingMode === undefined && extraData.gatingMode !== undefined)
-            merged.gatingMode = extraData.gatingMode;
-          if (merged.planStructure === undefined && extraData.planStructure !== undefined)
-            merged.planStructure = extraData.planStructure;
-          return merged;
+          return { ...extraData, ...nonNull };
         });
       }
       safeLocalSet("fittrack_programs", JSON.stringify(activePrg));
