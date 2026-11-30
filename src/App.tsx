@@ -37,6 +37,7 @@ import ErgChallengePage from "./pages/ErgChallengePage";
 import Feed from "./pages/Feed";
 import { ParqGate } from "./components/ParqGate";
 import { BrandingProvider } from "./components/BrandingProvider";
+import Platform from "./pages/Platform";
 
 import { useEffect, useState } from "react";
 import { syncFromSupabase, syncProfile } from "./lib/store";
@@ -169,6 +170,7 @@ const AppRoutes = () => {
                   <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/admin" element={<Admin />} />
+                  <Route path="/platform" element={<Platform />} />
                   <Route path="/admin/foods" element={<FoodsAdmin />} />
                   <Route
                     path="/admin/newsletters"
@@ -212,6 +214,7 @@ const AppRoutes = () => {
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/admin" element={<Admin />} />
+                <Route path="/platform" element={<Platform />} />
                 <Route path="/admin/foods" element={<FoodsAdmin />} />
                 <Route
                   path="/admin/newsletters"

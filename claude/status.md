@@ -1990,3 +1990,16 @@ RUN (after foundations): tenant_phase2_gym_id.sql
   resources_write (hardcoded email), defence-in-depth on member-own tables.
 RUN order: phase1_foundations → phase1b_branding → phase2_gym_id → phase2b_1 (prod ok) →
   [staging] phase2b_2. Keep ROLLBACK handy. Recommend holding 2b-2 until gym #2 is near.
+
+## Platform console (super-admin for Michael + Barrie) — manage gyms via UI
+- platform_admins.sql: platform_admins table + is_platform_admin() + self-read RLS + seed Michael
+  (add Barrie's user_id when he has an account).
+- manage-gyms edge fn: JWT-gated to platform admins; actions list(+roster/active/app-user counts),
+  create, update (name/branding/status), assignUser (member or staff by email), seedContent (clones
+  ETL's standalone content — stream_recipes, workout_of_week, content_posts, wellness_tracks — to a
+  new gym; programmes/challenges follow with per-gym feature_settings).
+- platformGyms.ts lib (isPlatformAdmin + wrappers + buildBranding). Platform.tsx page at /platform,
+  self-gated (redirects non-admins): gym list + stats, Add gym form, per-gym Brand editor, Assign user,
+  Seed, Suspend/reactivate. Route added in App.tsx (both Routes blocks).
+RUN: platform_admins.sql   DEPLOY: manage-gyms edge fn   PUSH: platformGyms.ts, Platform.tsx, App.tsx
+NEXT: per-gym feature_settings (composite key) so challenges/flags + full content seed work per gym.
