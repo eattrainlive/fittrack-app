@@ -1598,9 +1598,22 @@ const Admin = () => {
     } else {
       // Plan gating: if the generated sessions carry `plans` (Stronger), this is a
       // plans-mode programme. Derive planStructure (sessions per plan) from week 1.
-      const isPlans = progWorkouts.some(
+      // A genuine plans programme has EVERY session tagged with `plans`. An old
+      // minDays programme that merely picked up a stray plans tag (e.g. leftover
+      // contamination) must NOT be flipped to plans — that would brick its save.
+      // So: treat as plans only when every session is tagged, OR the programme was
+      // already a plans programme (so a partially-tagged edit is flagged by the
+      // validator rather than silently downgraded).
+      const taggedCount = progWorkouts.filter(
         (w: any) => Array.isArray(w.plans) && w.plans.length,
-      );
+      ).length;
+      const origProg = editingProgramId
+        ? programs.find((p) => p.id === editingProgramId)
+        : null;
+      const wasPlans = (origProg as any)?.gatingMode === "plans";
+      const isPlans =
+        taggedCount > 0 &&
+        (taggedCount === progWorkouts.length || wasPlans);
       const planStructure = (() => {
         if (!isPlans) return undefined;
         const firstWeek = progWorkouts[0]?.week ?? 1;
@@ -1645,8 +1658,10 @@ const Admin = () => {
             day: w.day,
             minDays: w.minDays,
             dayCounts: w.dayCounts,
-            plans: w.plans,
-            planOrder: w.planOrder,
+            // Only carry plan tags on a real plans programme; strip stray tags
+            // off a minDays programme so it saves clean and stays minDays.
+            plans: isPlans ? w.plans : undefined,
+            planOrder: isPlans ? w.planOrder : undefined,
             date: w.date,
             exercises,
           };

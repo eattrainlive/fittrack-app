@@ -2119,3 +2119,11 @@ NOT caused by the membership/MembersGrid changes (those are unrelated and fine);
 Durable fix (`src/components/AppLayout.tsx`): added `ensureFreshSession()` — getSession, and when the access token is expired/within 60s of expiry, force `refreshSession()` (all wrapped in a timeout so the LockManager can't hang the UI). Wired into (a) initial load (refresh an expired stored session before using it) and (b) `revalidate` on focus/visibility/online. If refresh genuinely fails (dead refresh token) → clean logout to the login screen instead of an endless 401 wall; on a mere timeout → leave as-is and retry next resume. Compile-check OK.
 
 Needs a GitHub Desktop push + Netlify deploy. Currently-stuck users still need ONE re-login; after that the guard keeps tokens fresh.
+
+## 2026-12-01 — Old (minDays) programmes blocked from saving: "planStructure.plans is required"
+
+Cause: the Admin save flipped a programme to gatingMode='plans' if ANY single session had a stray `plans` array (`.some(...)`). An old minDays programme that picked up a stray tag (earlier Block 3 contamination) got marked plans, its planStructure derived empty, and `validatePlansProgram` then blocked the save.
+
+Fix (`src/pages/Admin.tsx`): treat as plans only when EVERY session is tagged, OR the loaded programme was already gatingMode='plans' (so a partially-tagged real plans programme is still flagged by the validator, not silently downgraded). When not plans, strip stray `plans`/`planOrder` in the saved workouts so the old programme saves clean and stays minDays. Compile-check OK.
+
+Net: old AI-builder programmes save again; real plans programmes (all sessions tagged, e.g. Stronger Block 3) unaffected.
