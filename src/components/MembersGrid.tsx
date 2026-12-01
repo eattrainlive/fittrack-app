@@ -71,6 +71,15 @@ interface GymRosterRow {
   end_date?: string | null;
 }
 
+// Canonical email key for roster matching: lowercase, trim, and treat
+// googlemail.com as gmail.com (same person). Keeps admin matching aligned with
+// the member-facing lookup.
+const canonEmailKey = (email?: string | null): string => {
+  let s = String(email || "").toLowerCase().trim();
+  if (s.endsWith("@googlemail.com")) s = s.replace(/@googlemail\.com$/, "@gmail.com");
+  return s;
+};
+
 // Effective membership bucket: manual "left" flag wins over Quoox status; cancelled is
 // inactive too, as is a membership whose scheduled end date has passed (expired trial /
 // end-of-period cancel). Unknown/pending/missing → "other" (shown, never silently hidden).
@@ -116,6 +125,8 @@ export function MembersGrid({
   const [membersState, setMembersState] = useState<any[]>(members);
   useEffect(() => setMembersState(members), [members]);
   const [rosterMap, setRosterMap] = useState<Record<string, GymRosterRow>>({});
+  // login-email → roster row, resolved via a staff-linked alias email.
+  const [aliasRosterMap, setAliasRosterMap] = useState<Record<string, GymRosterRow>>({});
   const [reviewMap, setReviewMap] = useState<
     Record<string, { status: string; appointment_at?: string | null }>
   >({});
@@ -145,9 +156,7 @@ export function MembersGrid({
       if (!data) return;
       const map: Record<string, GymRosterRow> = {};
       for (const r of data) {
-        const key = String(r.email || "")
-          .toLowerCase()
-          .trim();
+        const key = canonEmailKey(r.email);
         if (!key) continue;
         const prev = map[key];
         if (
@@ -173,6 +182,40 @@ export function MembersGrid({
       mounted = false;
     };
   }, [loadRoster]);
+
+  // Build login-email → roster-row map via linked alias emails, so an app account
+  // whose login differs from its GymOS email still resolves to its membership.
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        if (!Object.keys(rosterMap).length) return;
+        const { data: aliases } = await supabase
+          .from("member_emails")
+          .select("user_id,email");
+        if (!aliases || !mounted) return;
+        // user_id → the first alias email that matches a roster row
+        const rosterByUser: Record<string, GymRosterRow> = {};
+        for (const a of aliases) {
+          const row = rosterMap[canonEmailKey(a.email)];
+          if (row && a.user_id && !rosterByUser[a.user_id]) rosterByUser[a.user_id] = row;
+        }
+        const map: Record<string, GymRosterRow> = {};
+        for (const m of membersState) {
+          const uid = m.user_id ?? m.id;
+          const loginKey = canonEmailKey(m.email);
+          if (loginKey && !rosterMap[loginKey] && rosterByUser[uid])
+            map[loginKey] = rosterByUser[uid];
+        }
+        if (mounted) setAliasRosterMap(map);
+      } catch {
+        /* member_emails may not exist — soft-fail, login-email matching still works */
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [rosterMap, membersState]);
 
   useEffect(() => {
     let mounted = true;
@@ -208,16 +251,19 @@ export function MembersGrid({
     };
   }, []);
 
-  const emailKey = (email?: string | null) =>
-    String(email || "")
-      .toLowerCase()
-      .trim();
+  const emailKey = canonEmailKey;
+
+  // Resolve a member's roster row by their login email OR, if that misses, by a
+  // staff-linked alias email (member_emails). This is why a member whose app login
+  // differs from the email GymOS holds still shows their membership in admin.
+  const rosterFor = (email?: string | null): GymRosterRow | undefined =>
+    rosterMap[emailKey(email)] ?? aliasRosterMap[emailKey(email)];
 
   const stateFor = (email?: string | null): MembershipState =>
-    effectiveMembershipState(rosterMap[emailKey(email)]);
+    effectiveMembershipState(rosterFor(email));
 
   const setMemberInactive = async (member: any, inactive: boolean) => {
-    const gr = rosterMap[emailKey(member.email)];
+    const gr = rosterFor(member.email);
     const ref = gr?.id || (typeof member.id === "string" && !member.id.startsWith("app:") ? member.id : null);
     if (!ref) {
       toast.error("No roster record to update for this person.");
@@ -265,7 +311,7 @@ export function MembersGrid({
   };
 
   const isTrialistFor = (member: any) => {
-    const gr = rosterMap[emailKey(member.email)];
+    const gr = rosterFor(member.email);
     return (
       isTrialEligible(gr?.product) ||
       isTrialEligible(member.product) ||
@@ -280,7 +326,7 @@ export function MembersGrid({
   const visibleMembers = membersState.filter((member) => {
     if (onlyUpcomingReviews || onlyNeedsBooking) {
       if (!isTrialistFor(member)) return false;
-      const gr = rosterMap[emailKey(member.email)];
+      const gr = rosterFor(member.email);
       if (!inReviewWindow(gr?.joined_on)) return false;
       if (onlyNeedsBooking && isReviewBooked(member.email)) return false;
     }
@@ -372,7 +418,7 @@ export function MembersGrid({
   };
 
   const openTrialReview = (member: any) => {
-    const gr = rosterMap[emailKey(member.email)];
+    const gr = rosterFor(member.email);
     setTrialReviewMember({
       ...member,
       product: member.product ?? gr?.product ?? null,
@@ -382,7 +428,7 @@ export function MembersGrid({
   };
 
   const handleViewActivity = (member: any) => {
-    const gr = rosterMap[emailKey(member.email)];
+    const gr = rosterFor(member.email);
     setActivityMember({
       ...member,
       product: member.product ?? gr?.product ?? null,
@@ -551,7 +597,7 @@ export function MembersGrid({
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {visibleMembers.map((member) => {
-            const gr = rosterMap[emailKey(member.email)];
+            const gr = rosterFor(member.email);
             const isTrialist = isTrialistFor(member);
             const rb = reviewInfoFor(member.email);
             const reviewBooked =

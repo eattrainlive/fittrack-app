@@ -2097,3 +2097,15 @@ NOTE: the admin grid's rosterMap is still keyed by EXACT normalised email, so a 
 Two fixes now staged, both need a GitHub Desktop push to go live:
   1. Member-facing alias-aware membership lookup (store.ts) — David-type.
   2. Admin card roster product/status display (MemberCard/MembersGrid) — Aidan-type.
+
+## 2026-12-01 — Admin grid now alias-aware + googlemail-normalised
+
+After the display fix, cross-referenced the 34 unmatched app accounts against the Active Memberships export:
+  - 3 staff/own accounts (barrie@ptgenius.ai, michaelquirk562, quirkadoodle) — correctly no membership.
+  - richardb136@googlemail.com — real Core Plus member; googlemail/gmail normalisation now matches it.
+  - 3 same-person-different-email (need alias link): craigiehatch@gmsil.com→craigiehatch@gmail.com (Craig Hatch), lynz282015@gmail→lynz282015@gmail.com (Lynsey Hewitson), pebbles.rise@gmail.com→pebbles.rise@btinternet.com (Nicole Hough).
+  - 25 not in active export — no active paid membership (lapsed/non-member; trials may be excluded from that export, so spot-check if needed).
+
+MembersGrid.tsx now: `canonEmailKey` (googlemail→gmail) used for the roster map + lookups; new `aliasRosterMap` built from `member_emails` so an app login that differs from the GymOS email resolves via a linked alias; all 6 member lookups go through `rosterFor()`. Compile-check OK.
+
+Net: richardb resolves automatically; the 3 alias cases resolve in admin the moment their GymOS email is linked under Member Activity → Linked emails. Member-facing store.ts was already alias-aware.
