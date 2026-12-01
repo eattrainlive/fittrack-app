@@ -569,6 +569,7 @@ export function MembersGrid({
                 <MemberCard
                   member={member}
                   rosterProduct={gr?.product}
+                  rosterStatus={gr?.status}
                   rosterJoinedOn={gr?.joined_on}
                   isTrialist={isTrialist}
                   reviewBooked={reviewBooked}

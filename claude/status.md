@@ -2085,3 +2085,15 @@ Fix (`src/lib/store.ts`): both functions now match against the login email PLUS 
 To fix an affected member: open their Member Activity modal in staff → Linked emails → add the email GymOS has for them (for David: pud11208@icloud.com). After deploy, their card resolves to the active membership.
 
 NOTE: David already HAD a roster row — he did not need the Active Memberships import. The import only helps members genuinely absent from gym_members.
+
+## 2026-12-01 — Admin MemberCard ignored the matched roster product (second "No membership on file" cause)
+
+Distinct from the David Gardner case (login-email mismatch). Aidan Pearson had an EXACT-email roster match (aidanpearson@hotmail.co.uk, "Forever Strong 30 Day Trial", active) yet the admin card showed "No membership on file". Cause: `MemberCard` was passed the matched roster row via the `rosterProduct` prop but the pill only read `member.membership || member.product` (both null for an app-only account) — it never used `rosterProduct`.
+
+Fix (`src/components/MemberCard.tsx` + `src/components/MembersGrid.tsx`): membership pill now falls back to `rosterProduct`; added a `rosterStatus` prop (passed `gr?.status` from MembersGrid) so the active/paused/cancelled pill shows for matched rows too. Compile-check OK both files.
+
+NOTE: the admin grid's rosterMap is still keyed by EXACT normalised email, so a David-type login-email mismatch still won't show a product in the admin card until the alias is linked (the member-facing getMyGymMember IS alias-aware from yesterday's change). Could make the admin rosterMap alias-aware too if more mismatches surface.
+
+Two fixes now staged, both need a GitHub Desktop push to go live:
+  1. Member-facing alias-aware membership lookup (store.ts) — David-type.
+  2. Admin card roster product/status display (MemberCard/MembersGrid) — Aidan-type.

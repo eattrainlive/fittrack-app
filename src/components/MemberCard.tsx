@@ -48,6 +48,7 @@ const trialWindow = (joinedOn?: string | null) => {
 interface MemberCardProps {
   member: any;
   rosterProduct?: string | null;
+  rosterStatus?: string | null;
   rosterJoinedOn?: string | null;
   isTrialist: boolean;
   reviewBooked: boolean;
@@ -65,6 +66,7 @@ interface MemberCardProps {
 export function MemberCard({
   member,
   rosterProduct,
+  rosterStatus,
   rosterJoinedOn,
   isTrialist,
   reviewBooked,
@@ -177,24 +179,24 @@ export function MemberCard({
               Online client
             </span>
           )}
-          {member.membership || member.product ? (
+          {member.membership || member.product || rosterProduct ? (
             <>
               <span
                 className={`text-[11px] px-2 py-0.5 rounded-full border font-semibold ${
-                  /trial/i.test(member.membership || member.product || "")
+                  /trial/i.test(member.membership || member.product || rosterProduct || "")
                     ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
                     : /\bpt\b|semi[\s-]?private/i.test(
-                          member.membership || member.product || "",
+                          member.membership || member.product || rosterProduct || "",
                         )
                       ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
                       : "bg-muted text-muted-foreground border-border"
                 }`}
               >
-                {member.membership || member.product}
+                {member.membership || member.product || rosterProduct}
               </span>
               {(() => {
                 const ms = String(
-                  member.membership_status || member.status || "",
+                  member.membership_status || member.status || rosterStatus || "",
                 )
                   .toLowerCase()
                   .trim();
