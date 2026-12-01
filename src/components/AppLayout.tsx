@@ -87,12 +87,60 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       }
     };
 
+    // Never let one auth call hang the UI (PWA LockManager can stall refresh).
+    const withTimeout = <T,>(p: PromiseLike<T>, ms = 8000): Promise<T> =>
+      Promise.race([
+        Promise.resolve(p),
+        new Promise<T>((_, reject) =>
+          setTimeout(() => reject(new Error("auth-timeout")), ms),
+        ),
+      ]);
+
+    // Return a LIVE session, refreshing when the stored access token is expired
+    // or about to expire. This is the fix for the "JWT expired → every request
+    // 401s" lockout: getSession() alone hands back the stale token, so on resume
+    // we proactively refresh. Return value:
+    //   session  → usable (possibly just-refreshed)
+    //   null     → refresh explicitly rejected the token; caller should log out
+    //   undefined→ couldn't tell (timeout/offline); leave the user as-is, retry later
+    const ensureFreshSession = async (): Promise<any | null | undefined> => {
+      try {
+        const { data } = await withTimeout(supabase.auth.getSession(), 6000);
+        const session = data?.session;
+        if (!session) return undefined;
+        const expMs = (session.expires_at ?? 0) * 1000;
+        if (!expMs || expMs - Date.now() > 60_000) return session; // still valid
+        // Expired / within 60s of expiry → force a refresh.
+        const r = await withTimeout(supabase.auth.refreshSession(), 8000);
+        if (r.data?.session) return r.data.session;
+        // A genuine refresh-token failure (not a timeout) means the session is
+        // dead — surface a clean login instead of an endless wall of 401s.
+        if (r.error) {
+          logAuthEvent("refresh_failed", {
+            email: localStorage.getItem("fittrack_last_email"),
+            message: r.error.message,
+            code: (r.error as any).code ?? (r.error as any).status ?? null,
+          });
+          return null;
+        }
+        return session;
+      } catch {
+        return undefined; // timed out — don't log out, just retry next resume
+      }
+    };
+
     // Safety timeout — the ring always clears within 4s even if auth hangs.
     const authTimeout = setTimeout(() => setIsAuthLoading(false), 4000);
 
     (async () => {
       let { data } = await supabase.auth.getSession();
       let session = data.session;
+      // Stored session but expired → refresh it (the JWT-expired lockout case).
+      if (session) {
+        const fresh = await ensureFreshSession();
+        if (fresh === null) session = null; // refresh token dead → clean login
+        else if (fresh) session = fresh;
+      }
       // If no session but a token is stored, try one explicit refresh before
       // giving up — handles the race on cold start / resume.
       if (!session && hasStoredSession()) {
@@ -140,8 +188,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     // background, so the token can be stale on resume — this re-establishes it
     // before the member taps anything, preventing a surprise logout).
     const revalidate = () => {
-      supabase.auth.getSession().then(({ data: { session } }) => {
-        if (session?.user) setUser(session.user);
+      ensureFreshSession().then((session) => {
+        if (session === null) {
+          // Session is genuinely dead — show login rather than a 401 wall.
+          setUser(null);
+          setMembershipAllowed(null);
+        } else if (session?.user) {
+          setUser(session.user);
+        }
       });
     };
     const onVisible = () => {

@@ -2109,3 +2109,13 @@ After the display fix, cross-referenced the 34 unmatched app accounts against th
 MembersGrid.tsx now: `canonEmailKey` (googlemail→gmail) used for the roster map + lookups; new `aliasRosterMap` built from `member_emails` so an app login that differs from the GymOS email resolves via a linked alias; all 6 member lookups go through `rosterFor()`. Compile-check OK.
 
 Net: richardb resolves automatically; the 3 alias cases resolve in admin the moment their GymOS email is linked under Member Activity → Linked emails. Member-facing store.ts was already alias-aware.
+
+## 2026-12-01 — PRODUCTION: "JWT expired → whole app 401s" (auth refresh, NOT data/my changes)
+
+Symptom: app loads nothing (planner, tasks, everything blank). Console: `mark_onboarded rpc failed: JWT expired` + every REST call 401. Supabase dashboard Healthy (DB fine; it's correctly rejecting the expired token). So: auth session expired and the PWA background auto-refresh had stalled (navigator LockManager) — the stored access token kept being reused.
+
+NOT caused by the membership/MembersGrid changes (those are unrelated and fine); the DB is healthy. Immediate recovery for any stuck user = sign out + back in (fresh token).
+
+Durable fix (`src/components/AppLayout.tsx`): added `ensureFreshSession()` — getSession, and when the access token is expired/within 60s of expiry, force `refreshSession()` (all wrapped in a timeout so the LockManager can't hang the UI). Wired into (a) initial load (refresh an expired stored session before using it) and (b) `revalidate` on focus/visibility/online. If refresh genuinely fails (dead refresh token) → clean logout to the login screen instead of an endless 401 wall; on a mere timeout → leave as-is and retry next resume. Compile-check OK.
+
+Needs a GitHub Desktop push + Netlify deploy. Currently-stuck users still need ONE re-login; after that the guard keeps tokens fresh.
