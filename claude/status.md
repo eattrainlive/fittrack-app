@@ -2127,3 +2127,15 @@ Cause: the Admin save flipped a programme to gatingMode='plans' if ANY single se
 Fix (`src/pages/Admin.tsx`): treat as plans only when EVERY session is tagged, OR the loaded programme was already gatingMode='plans' (so a partially-tagged real plans programme is still flagged by the validator, not silently downgraded). When not plans, strip stray `plans`/`planOrder` in the saved workouts so the old programme saves clean and stays minDays. Compile-check OK.
 
 Net: old AI-builder programmes save again; real plans programmes (all sessions tagged, e.g. Stronger Block 3) unaffected.
+
+## 2026-12-02 — Login spinner that never finishes (same auth LockManager deadlock, login path)
+
+A member (fresh login, iOS PWA) sat on the Sign In spinner forever. Same root cause as the JWT-expired lockout: supabase-js uses a navigator.locks-based auth lock that can DEADLOCK on iOS Safari / installed PWAs, so signInWithPassword (and refresh) hang.
+
+Root-cause fix (`src/lib/supabase.ts`): pass a pass-through `lock` to the auth config `lock: async (_n,_t,fn) => fn()` — disables cross-tab lock coordination (fine for this single-tab PWA) so auth calls can never hang on the lock.
+
+Belt-and-braces (`src/pages/Auth.tsx`): wrap signInWithPassword in a 15s Promise.race timeout so the button always resets with a retry message instead of spinning forever.
+
+Immediate member workaround until deploy: fully close the installed app (swipe away) and reopen, or open in Safari, then sign in — a fresh page has no held lock.
+
+Pending push now carries: AppLayout.tsx (refresh guard), supabase.ts + Auth.tsx (lock/login hang), Admin.tsx (old-programme save), store.ts/MemberCard.tsx/MembersGrid.tsx (membership display/alias).

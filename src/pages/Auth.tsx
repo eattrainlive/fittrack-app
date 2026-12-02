@@ -46,10 +46,20 @@ const Auth = () => {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    // Guard against a hung auth call so the Sign In button can never spin
+    // forever — if it stalls, surface an error and let the member retry.
+    let error: any = null;
+    try {
+      const res = await Promise.race([
+        supabase.auth.signInWithPassword({ email, password }),
+        new Promise<{ error: any }>((_, reject) =>
+          setTimeout(() => reject(new Error("Sign in timed out. Please try again.")), 15000),
+        ),
+      ]);
+      error = (res as any).error;
+    } catch (e: any) {
+      error = { message: e?.message || "Sign in failed. Please try again." };
+    }
 
     if (error) {
       toast({

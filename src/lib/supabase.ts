@@ -17,5 +17,12 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     // being closed and reopened — fixes unexpected logouts in the PWA.
     storage: window.localStorage,
     storageKey: "fittrack-auth",
+    // IMPORTANT: supabase-js defaults to a navigator.locks-based lock to
+    // coordinate auth across tabs. On iOS Safari / installed PWAs that lock can
+    // DEADLOCK — a held lock is never released, so signInWithPassword and token
+    // refresh hang forever (the "Sign In spinner that never finishes"). We
+    // replace it with a pass-through lock: no cross-tab coordination, but it can
+    // never hang. Safe for this single-tab PWA usage.
+    lock: async (_name: string, _acquireTimeout: number, fn: () => Promise<any>) => fn(),
   },
 });
