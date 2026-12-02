@@ -159,10 +159,17 @@ async function processEvent(db: any, body: any) {
   const memberRow: any = {
     id: ref, gymos_member_id: gymosId, email,
     full_name: member.fullName ?? null,
-    product: membership.membershipPlan ?? null,
-    joined_on: membership.startDateUtc ? String(membership.startDateUtc).slice(0, 10) : undefined,
     last_import_at: nowIso, updated_at: nowIso,
   };
+  // CRITICAL: only write product/joined_on when the event actually carries a
+  // membership plan. Payment-failure, mandate-cancelled and pause events arrive
+  // with an EMPTY membership object — writing `product: null` on those would wipe
+  // the member's plan and make them show "No membership on file" despite being
+  // active. Leaving the key out of the upsert preserves the existing value.
+  if (membership.membershipPlan) {
+    memberRow.product = membership.membershipPlan;
+    if (membership.startDateUtc) memberRow.joined_on = String(membership.startDateUtc).slice(0, 10);
+  }
   // Scheduled end date (fixed-term trials, end-of-period cancels). Set it on any event that
   // carries a membership so it stays current; clear it when the membership has no end (a
   // recurring/auto-renew plan). When it passes, the app treats the member as expired WITHOUT

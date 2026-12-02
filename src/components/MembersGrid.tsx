@@ -150,10 +150,21 @@ export function MembersGrid({
 
   const loadRoster = useCallback(async () => {
     try {
-      const { data } = await supabase
-        .from("gym_members")
-        .select("id,email,product,joined_on,status,full_name,manual_inactive_at,ended_on,end_date");
-      if (!data) return;
+      // Fetch the WHOLE roster. Supabase caps a single select at 1000 rows, and
+      // the roster is well over that, so page through in 1000-row ranges —
+      // otherwise members past row 1000 silently drop out and show "No membership".
+      const PAGE = 1000;
+      let data: any[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data: page, error } = await supabase
+          .from("gym_members")
+          .select("id,email,product,joined_on,status,full_name,manual_inactive_at,ended_on,end_date")
+          .range(from, from + PAGE - 1);
+        if (error || !page || page.length === 0) break;
+        data = data.concat(page);
+        if (page.length < PAGE) break;
+      }
+      if (!data.length) return;
       const map: Record<string, GymRosterRow> = {};
       for (const r of data) {
         const key = canonEmailKey(r.email);

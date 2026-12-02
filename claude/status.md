@@ -2160,3 +2160,20 @@ After the history cache was evicted (to free localStorage for auth), Past Lifts 
 Fix (`src/lib/store.ts`): repopulate history from cloud when NOT dirty OR when the local cache is empty (an empty cache has no local-only rows to lose, so it's always safe). Self-heals a blank Past Lifts on next sync. Compile-check OK.
 
 Will auto-commit/push ("Build") and Netlify auto-deploys from main. After it's live, Michael reopens → sync refills his 61 lifts.
+
+## 2026-12-02 — ROOT CAUSE of "active members showing no membership": webhook nulled product on non-membership events
+
+Diagnosis via webhook_log + gym_members: auto-pull is healthy ("Membership added" events flowing, rows written). But payment-failure / mandate-cancelled / pause events arrive with an EMPTY membership object, and the webhook wrote `product: membership.membershipPlan ?? null` on EVERY event — so those events overwrote the member's product with null. The card shows "No membership on file" whenever product is empty, so any member who had a payment hiccup or mandate cancellation (exactly Carla's follow-up cohort) got blanked despite staying active. Observed live: adamprice89@outlook.com and erinfollett2000@gmail.com — both active, product=null, each last touched by a mandate-cancelled event.
+
+Fix (`supabase/functions/gymos-webhook/index.ts`): only write product/joined_on when the event carries a membership plan; omit the keys otherwise so the upsert preserves the existing product. Compile-check OK.
+
+DEPLOY: this is an EDGE FUNCTION — deploys separately via Supabase (`supabase functions deploy gymos-webhook`), NOT the Netlify/GitHub auto-deploy.
+BACKFILL: members already nulled stay null until the next membership event — re-running the Active Memberships import restores product by email for active members.
+
+## 2026-12-02 — ROOT CAUSE of "active members show no membership" in admin: roster fetch capped at 1000
+
+gym_members has 1756 rows (1548 of them import-created `email:` rows). MembersGrid.loadRoster did a single `.select()` with no paging → Supabase caps at 1000 → members past row 1000 (Mark Routledge, Emma Routledge, "others") had no roster entry in the admin grid and showed "No membership on file" despite active Core+ rows. Member-facing getMyGymMember was unaffected (it filters by email server-side). Lauren Routledge showed correctly = she's within the first 1000.
+
+Fix (`src/components/MembersGrid.tsx`): loadRoster now pages through gym_members in 1000-row `.range()` windows until exhausted, so the whole roster loads. Compile-check OK. (Other roster loaders — kpis, pricingImport, leaverImport, fob — already paginate; trialStages.ts select is still uncapped but unrelated to this display.)
+
+DATA HYGIENE (optional): the import keys new rows `email:<addr>`, creating a duplicate when a GymOS-id row already exists for that email (~208 such dupes). Dedupe SQL provided to Michael (heal null product from the dupe, then delete the email: copy where a gymos-id row exists). Importer could later be changed to update the existing row instead of inserting a dupe.
