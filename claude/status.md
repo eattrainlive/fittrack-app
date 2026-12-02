@@ -2139,3 +2139,16 @@ Belt-and-braces (`src/pages/Auth.tsx`): wrap signInWithPassword in a 15s Promise
 Immediate member workaround until deploy: fully close the installed app (swipe away) and reopen, or open in Safari, then sign in — a fresh page has no held lock.
 
 Pending push now carries: AppLayout.tsx (refresh guard), supabase.ts + Auth.tsx (lock/login hang), Admin.tsx (old-programme save), store.ts/MemberCard.tsx/MembersGrid.tsx (membership display/alias).
+
+## 2026-12-02 — "Quota exceeded": full localStorage was breaking auth (likely the real root of the login saga)
+
+Supabase-js wrote the auth session straight to window.localStorage, bypassing safeLocalSet. On a full device (iOS small quota + fittrack_history bloat) that setItem throws QuotaExceededError, so the session can't persist → member can't sign in / stay logged in, surfacing as the login hang and "quota exceeded".
+
+Fixes:
+  - `src/lib/safeStorage.ts`: added `fittrack_history` to EVICTABLE (first/worst), and exported `quotaSafeStorage` — a Storage-shaped adapter whose setItem routes through safeLocalSet (evict re-fetchable caches + retry).
+  - `src/lib/supabase.ts`: auth `storage: quotaSafeStorage` (was window.localStorage). Session writes now evict caches and succeed instead of throwing on a full device.
+Compile-check OK both.
+
+Immediate member remedy (full storage persists until cleared): delete the installed app from the home screen and re-add it from Safari (iOS clears the PWA's local storage on removal), then sign in. After the deploy, the quota-safe adapter prevents recurrence.
+
+Pending push now also includes safeStorage.ts + supabase.ts (quota-safe auth storage) on top of the earlier auth/lock/save/membership fixes.

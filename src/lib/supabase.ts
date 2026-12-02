@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { quotaSafeStorage } from "./safeStorage";
 
 // Initialize the Supabase client
 const supabaseUrl =
@@ -13,9 +14,11 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
-    // localStorage (NOT sessionStorage) so the session survives the app
-    // being closed and reopened — fixes unexpected logouts in the PWA.
-    storage: window.localStorage,
+    // Quota-safe localStorage: on a full device the session write evicts
+    // re-fetchable caches and retries, so auth never fails with
+    // QuotaExceededError (which otherwise silently blocks login / stay-logged-in).
+    // Still localStorage-backed, so the session survives app close/reopen.
+    storage: quotaSafeStorage,
     storageKey: "fittrack-auth",
     // IMPORTANT: supabase-js defaults to a navigator.locks-based lock to
     // coordinate auth across tabs. On iOS Safari / installed PWAs that lock can
