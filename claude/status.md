@@ -2152,3 +2152,11 @@ Compile-check OK both.
 Immediate member remedy (full storage persists until cleared): delete the installed app from the home screen and re-add it from Safari (iOS clears the PWA's local storage on removal), then sign in. After the deploy, the quota-safe adapter prevents recurrence.
 
 Pending push now also includes safeStorage.ts + supabase.ts (quota-safe auth storage) on top of the earlier auth/lock/save/membership fixes.
+
+## 2026-12-02 — Past Lifts stayed blank after cache eviction (self-heal fix)
+
+After the history cache was evicted (to free localStorage for auth), Past Lifts stayed empty even on reopen. Cause: syncFromSupabase's history merge was guarded by `if (!isDirty("history"))` — a stuck dirty flag blocked cloud rows from repopulating the empty local cache. Data was always safe in workout_history (confirmed 61 rows for Michael).
+
+Fix (`src/lib/store.ts`): repopulate history from cloud when NOT dirty OR when the local cache is empty (an empty cache has no local-only rows to lose, so it's always safe). Self-heals a blank Past Lifts on next sync. Compile-check OK.
+
+Will auto-commit/push ("Build") and Netlify auto-deploys from main. After it's live, Michael reopens → sync refills his 61 lifts.

@@ -1669,7 +1669,14 @@ export const syncFromSupabase = async () => {
 
     if (hist.data && hist.data.length > 0) {
       const cloudRows = hist.data.map((r: any) => r.data ?? r);
-      if (!isDirty("history")) {
+      const localHistCount = JSON.parse(
+        localStorage.getItem("fittrack_history") || "[]",
+      ).length;
+      // Repopulate from cloud when NOT dirty, OR whenever the local cache is empty
+      // (e.g. it was evicted to free localStorage, or never synced on this device).
+      // An empty local cache has no local-only rows to lose, so this is always safe
+      // and it self-heals a blank Past Lifts screen.
+      if (!isDirty("history") || localHistCount === 0) {
         // Not dirty → cloud is source of truth, but still merge to preserve any local-only rows
         const localRows = JSON.parse(
           localStorage.getItem("fittrack_history") || "[]",
