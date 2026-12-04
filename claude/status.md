@@ -2177,3 +2177,14 @@ gym_members has 1756 rows (1548 of them import-created `email:` rows). MembersGr
 Fix (`src/components/MembersGrid.tsx`): loadRoster now pages through gym_members in 1000-row `.range()` windows until exhausted, so the whole roster loads. Compile-check OK. (Other roster loaders — kpis, pricingImport, leaverImport, fob — already paginate; trialStages.ts select is still uncapped but unrelated to this display.)
 
 DATA HYGIENE (optional): the import keys new rows `email:<addr>`, creating a duplicate when a GymOS-id row already exists for that email (~208 such dupes). Dedupe SQL provided to Michael (heal null product from the dupe, then delete the email: copy where a gymos-id row exists). Importer could later be changed to update the existing row instead of inserting a dupe.
+
+## 2026-12-04 — Kiosk check-in "No membership" for active members: same 1000-row cap
+
+Check-in report showed "No membership: 86" with active members (Jim Read Pt-10, Steph Read Core+) denied at the kiosk. Cause: the check-in edge function resolved membership by fetching the WHOLE gym_members table and matching email in JS — Supabase caps that at 1000 rows, so members past row 1000 found no roster row → result "no_membership". Same root cause as the admin grid.
+
+Fixes:
+  - `supabase/functions/check-in/index.ts`: query gym_members by email server-side (`.or(email.ilike...)` with gmail/googlemail variants), prefer active→paused→first. No more full-table fetch.
+  - `supabase/functions/member-activity/index.ts`: identical pattern, same fix (Member Activity modal membership).
+Compile-check OK both. BOTH are edge functions → deploy via Supabase (`supabase functions deploy check-in` and `... member-activity`), NOT the Netlify auto-deploy.
+
+STILL UNCAPPED (same latent bug, not yet fixed — lower urgency): manage-members:118 (admin bulk roster load), progress-summary:160, usage-report:144/184 (reports), import-paxton:49 (one-off). These should get the same `.range()` paging or email-filter treatment when convenient.

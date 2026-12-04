@@ -67,9 +67,22 @@ serve(async (req) => {
           g = r.data;
         }
         if (!g && email) {
-          // normalised-email match
-          const { data: all } = await db.from("gym_members").select("id, email, product, status");
-          g = (all ?? []).find((x: any) => normEmail(x.email) === normEmail(email)) ?? null;
+          // Normalised-email match — query by email server-side. (Fetching the WHOLE
+          // table and matching in JS silently truncated at Supabase's 1000-row cap,
+          // so members past row 1000 resolved to "no membership" at the kiosk.)
+          const raw = String(email).toLowerCase().trim();
+          const cands = new Set<string>([raw, normEmail(email)]);
+          if (raw.endsWith("@gmail.com")) cands.add(raw.replace(/@gmail\.com$/, "@googlemail.com"));
+          if (raw.endsWith("@googlemail.com")) cands.add(raw.replace(/@googlemail\.com$/, "@gmail.com"));
+          const orExpr = [...cands].map((e) => `email.ilike.${e}`).join(",");
+          const { data: matches } = await db
+            .from("gym_members")
+            .select("id, email, product, status")
+            .or(orExpr);
+          const hits = (matches ?? []).filter((x: any) => normEmail(x.email) === normEmail(email));
+          g = hits.find((x: any) => String(x.status || "").toLowerCase() === "active")
+            ?? hits.find((x: any) => String(x.status || "").toLowerCase() === "paused")
+            ?? hits[0] ?? null;
         }
         if (g) { memberRef = g.id; membership = g.product ?? null; status = g.status ?? null; }
       }

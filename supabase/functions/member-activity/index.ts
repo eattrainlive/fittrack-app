@@ -77,8 +77,22 @@ serve(async (req) => {
       if (link?.member_id) g = (await db.from("gym_members").select("id, email, product, status, joined_on").eq("id", link.member_id).maybeSingle()).data;
     }
     if (!g && email) {
-      const { data: all } = await db.from("gym_members").select("id, email, product, status, joined_on");
-      g = (all ?? []).find((x: any) => normEmail(x.email) === normEmail(email)) ?? null;
+      // Query by email server-side — fetching the whole table and matching in JS
+      // silently truncated at Supabase's 1000-row cap, so members past row 1000
+      // resolved to no roster row (wrong/blank membership in the activity view).
+      const raw = String(email).toLowerCase().trim();
+      const cands = new Set<string>([raw, normEmail(email)]);
+      if (raw.endsWith("@gmail.com")) cands.add(raw.replace(/@gmail\.com$/, "@googlemail.com"));
+      if (raw.endsWith("@googlemail.com")) cands.add(raw.replace(/@googlemail\.com$/, "@gmail.com"));
+      const orExpr = [...cands].map((e) => `email.ilike.${e}`).join(",");
+      const { data: matches } = await db
+        .from("gym_members")
+        .select("id, email, product, status, joined_on")
+        .or(orExpr);
+      const hits = (matches ?? []).filter((x: any) => normEmail(x.email) === normEmail(email));
+      g = hits.find((x: any) => String(x.status || "").toLowerCase() === "active")
+        ?? hits.find((x: any) => String(x.status || "").toLowerCase() === "paused")
+        ?? hits[0] ?? null;
     }
     const memberRef = g?.id ?? null;
 
