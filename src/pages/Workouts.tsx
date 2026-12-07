@@ -167,6 +167,20 @@ const STREAM_FEATURE: Record<string, string> = {
   "Group PT": "group_pt",
 };
 
+// A programme's effective start date for "which block is current" ordering.
+// The programme-level start_date is usually null — the real dates live per-week
+// in weekNotes[n].start_date (set by "Apply dates to all sessions"). Fall back to
+// the earliest week start so a correctly-dated block is picked as the current one.
+const progStartDate = (p: any): string => {
+  if (p?.start_date) return p.start_date;
+  const notes = p?.weekNotes || {};
+  const dates = Object.values(notes)
+    .map((n: any) => n?.start_date)
+    .filter(Boolean) as string[];
+  if (dates.length) return dates.sort()[0];
+  return "";
+};
+
 const Workouts = () => {
   const navigate = useNavigate();
   const [viewMode, setViewModeState] = useState<
@@ -1295,17 +1309,17 @@ const Workouts = () => {
                     );
                     if (catProgs.length === 0) return null;
 
-                    catProgs.sort((a, b) => {
-                      const dateA = a.start_date || a.created_at || "";
-                      const dateB = b.start_date || b.created_at || "";
-                      return dateB.localeCompare(dateA);
-                    });
+                    catProgs.sort((a, b) =>
+                      progStartDate(b).localeCompare(progStartDate(a)),
+                    );
 
                     const d = new Date();
                     const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                    let currentProg = catProgs.find(
-                      (p) => (p.start_date || p.created_at || "") <= todayStr,
-                    );
+                    // Current = the newest block whose start is on/before today.
+                    let currentProg = catProgs.find((p) => {
+                      const s = progStartDate(p);
+                      return s && s <= todayStr;
+                    });
                     if (!currentProg)
                       currentProg = catProgs[catProgs.length - 1]; // earliest upcoming if all in future
 
@@ -1730,11 +1744,9 @@ const Workouts = () => {
                         );
                         if (catProgs.length === 0) return null;
 
-                        catProgs.sort((a, b) => {
-                          const dateA = a.start_date || a.created_at || "";
-                          const dateB = b.start_date || b.created_at || "";
-                          return dateB.localeCompare(dateA);
-                        });
+                        catProgs.sort((a, b) =>
+                          progStartDate(b).localeCompare(progStartDate(a)),
+                        );
 
                         return (
                           <div className="pt-8 space-y-4">
@@ -1758,11 +1770,11 @@ const Workouts = () => {
                                     <div className="font-bold text-lg">
                                       {prog.name}
                                     </div>
-                                    {prog.start_date && (
+                                    {progStartDate(prog) && (
                                       <div className="text-sm text-muted-foreground">
                                         W/C{" "}
                                         {new Date(
-                                          prog.start_date,
+                                          progStartDate(prog),
                                         ).toLocaleDateString("en-GB", {
                                           day: "2-digit",
                                           month: "short",
