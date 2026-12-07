@@ -551,7 +551,7 @@ async function callClaude(apiKey: string, system: any[], userPrompt: string, thi
     messages: [{ role: "user", content: userPrompt }],
   };
   if (think) reqBody.output_config = { effort: "medium" };
-  else reqBody.thinking = { type: "disabled" };
+  else reqBody.thinking = { type: "between_tools" };
 
   for (let attempt = 0; ; attempt++) {
     let resp: Response;

@@ -55,7 +55,7 @@ interface CoachAiChatProps {
 }
 
 const STREAMS = ["Stronger", "Fusion", "Performance", "GroupPT", "Foundations"];
-const WEEK_OPTIONS = [2, 3, 4, 6, 8, 12];
+const WEEK_OPTIONS = [1, 2, 3, 4, 6, 8, 12];
 
 export const CoachAiChat = ({
   onOpenInEditor,

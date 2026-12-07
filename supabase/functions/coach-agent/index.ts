@@ -132,7 +132,7 @@ async function claude(system: string, messages: any[], maxTokens = MAX_TOKENS) {
       "anthropic-version": "2023-06-01",
       "content-type": "application/json",
     },
-    body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages, thinking: { type: "disabled" } }),
+    body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages, thinking: { type: "between_tools" } }),
   });
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${await r.text()}`);
   return await r.json();
