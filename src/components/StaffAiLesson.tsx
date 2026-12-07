@@ -146,6 +146,8 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [clip, setClip] = useState<{ title: string; seek: number } | null>(null);
   const [showRef, setShowRef] = useState(false);
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const PDF = `${ASSET}ETL_staff_guide_AI_programme.pdf`;
   const [done, setDone] = useState<number[]>(() => loadProgress().done);
   const [completedAt, setCompletedAt] = useState<string | undefined>(() => loadProgress().completedAt);
 
@@ -204,9 +206,9 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
           programme rules; this covers getting its output into FitTrack.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <a href={`${ASSET}ETL_staff_guide_AI_programme.pdf`} target="_blank" rel="noopener noreferrer">
-            <Button variant="outline" size="sm"><Download className="mr-1.5 h-4 w-4" /> Download the handout (PDF)</Button>
-          </a>
+          <Button variant="outline" size="sm" onClick={() => setPdfOpen(true)}>
+            <Download className="mr-1.5 h-4 w-4" /> Handout (PDF)
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setShowRef((s) => !s)}>
             <ListChecks className="mr-1.5 h-4 w-4" /> {showRef ? "Hide" : "Quick"} reference
           </Button>
@@ -378,6 +380,17 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
       <Dialog open={!!lightbox} onOpenChange={(o) => !o && setLightbox(null)}>
         <DialogContent className="max-w-3xl p-2">
           {lightbox && <img src={lightbox} alt="" className="w-full rounded-lg" />}
+        </DialogContent>
+      </Dialog>
+
+      {/* Handout PDF — opens in a closable dialog (so mobile isn't trapped on the PDF) */}
+      <Dialog open={pdfOpen} onOpenChange={setPdfOpen}>
+        <DialogContent className="flex h-[80vh] max-w-3xl flex-col p-3">
+          <DialogHeader className="flex-row items-center justify-between gap-2 space-y-0">
+            <DialogTitle>Handout</DialogTitle>
+            <a href={PDF} download className="mr-6 text-xs text-primary underline">Download / open in browser</a>
+          </DialogHeader>
+          <iframe src={PDF} title="Handout PDF" className="mt-2 w-full flex-1 rounded-lg border border-border" />
         </DialogContent>
       </Dialog>
 
