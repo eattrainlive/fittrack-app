@@ -57,6 +57,34 @@ interface CoachAiChatProps {
 const STREAMS = ["Stronger", "Fusion", "Performance", "GroupPT", "Foundations"];
 const WEEK_OPTIONS = [1, 2, 3, 4, 6, 8, 12];
 
+// Long pasted prompts are collapsed to a few lines (with Show more/less) so they
+// don't push the AI's replies off-screen.
+function CollapsibleUserText({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const isLong = text.length > 280 || text.split("\n").length > 6;
+  if (!isLong) {
+    return <p className="whitespace-pre-wrap leading-relaxed">{text}</p>;
+  }
+  return (
+    <div>
+      <p
+        className={`whitespace-pre-wrap leading-relaxed ${
+          expanded ? "" : "max-h-24 overflow-hidden"
+        }`}
+      >
+        {text}
+      </p>
+      <button
+        type="button"
+        onClick={() => setExpanded((e) => !e)}
+        className="mt-1 text-xs font-medium underline underline-offset-2 opacity-80 hover:opacity-100"
+      >
+        {expanded ? "Show less" : `Show more (${text.split("\n").length} lines)`}
+      </button>
+    </div>
+  );
+}
+
 export const CoachAiChat = ({
   onOpenInEditor,
   members = [],
@@ -376,9 +404,7 @@ export const CoachAiChat = ({
                   {msg.role === "assistant" ? (
                     <MarkdownText text={msg.content} />
                   ) : (
-                    <p className="whitespace-pre-wrap leading-relaxed">
-                      {msg.content}
-                    </p>
+                    <CollapsibleUserText text={msg.content} />
                   )}
                 </div>
               </div>
