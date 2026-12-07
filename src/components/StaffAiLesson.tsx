@@ -147,7 +147,7 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
   const [clip, setClip] = useState<{ title: string; seek: number } | null>(null);
   const [showRef, setShowRef] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
-  const PDF = `${ASSET}ETL_staff_guide_AI_programme.pdf`;
+  const HANDOUT_PAGES = 6; // handout rendered to page images (scrolls on mobile)
   const [done, setDone] = useState<number[]>(() => loadProgress().done);
   const [completedAt, setCompletedAt] = useState<string | undefined>(() => loadProgress().completedAt);
 
@@ -383,13 +383,23 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
         </DialogContent>
       </Dialog>
 
-      {/* Handout PDF — opens in a closable dialog (X in the corner returns to the app) */}
+      {/* Handout — page images in a scrollable dialog (scrolls on mobile; X closes) */}
       <Dialog open={pdfOpen} onOpenChange={setPdfOpen}>
         <DialogContent className="flex h-[85vh] max-w-3xl flex-col p-3">
           <DialogHeader className="space-y-0">
             <DialogTitle>Handout</DialogTitle>
           </DialogHeader>
-          <iframe src={PDF} title="Handout PDF" className="mt-2 w-full flex-1 rounded-lg border border-border" />
+          <div className="mt-2 flex-1 space-y-2 overflow-y-auto overscroll-contain rounded-lg">
+            {Array.from({ length: HANDOUT_PAGES }, (_, i) => i + 1).map((n) => (
+              <img
+                key={n}
+                src={`${ASSET}handout/page-${n}.png`}
+                alt={`Handout page ${n}`}
+                className="w-full rounded-lg border border-border"
+                loading="lazy"
+              />
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
 
