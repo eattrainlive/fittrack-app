@@ -2188,3 +2188,16 @@ Fixes:
 Compile-check OK both. BOTH are edge functions → deploy via Supabase (`supabase functions deploy check-in` and `... member-activity`), NOT the Netlify auto-deploy.
 
 STILL UNCAPPED (same latent bug, not yet fixed — lower urgency): manage-members:118 (admin bulk roster load), progress-summary:160, usage-report:144/184 (reports), import-paxton:49 (one-off). These should get the same `.range()` paging or email-filter treatment when convenient.
+
+## 2026-12-04 — 1000-row cap eliminated everywhere (final sweep)
+
+Fixed the remaining uncapped gym_members full-table fetches:
+  - `manage-members` loadRoster → paged .range() loop (admin bulk ops).
+  - `progress-summary` → email-filtered server-side query (single-member resolve).
+  - `usage-report` (×2: gym usage name map + adoption roster) → paged .range() loops.
+  - `import-paxton` name-match map → paged .range() loop.
+  - `src/lib/trialStages.ts` → paged roster inside the Promise.all.
+Compile-check OK all. Final grep: NO uncapped `gym_members.select` left in src/ or supabase/functions/.
+
+Edge fns needing Supabase deploy (this batch + earlier): check-in, member-activity, manage-members, progress-summary, usage-report, import-paxton, gymos-webhook.
+Frontend (auto-deploys via GitHub→Netlify): trialStages.ts, MembersGrid.tsx, store.ts, etc.

@@ -141,8 +141,14 @@ serve(async (req) => {
         const name = nmE(r.email);
         if (/semi private pt/i.test(String(r.session_type || ""))) g(name).pt++; else g(name).classes++;
       }
-      const { data: gmRows } = await db.from("gym_members").select("id, full_name, email");
-      const gmName: Record<string, string> = {}; for (const gmr of gmRows ?? []) gmName[String(gmr.id)] = gmr.full_name || gmr.email || "Member";
+      const gmRows: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: page } = await db.from("gym_members").select("id, full_name, email").range(from, from + 999);
+        if (!page || page.length === 0) break;
+        gmRows.push(...page);
+        if (page.length < 1000) break;
+      }
+      const gmName: Record<string, string> = {}; for (const gmr of gmRows) gmName[String(gmr.id)] = gmr.full_name || gmr.email || "Member";
       const seen = new Set<string>();
       for (const r of (await db.from("scan_events").select("member_ref, ts").gte("ts", sTs).lte("ts", eTs)).data ?? []) {
         if (!r.member_ref) continue;
@@ -181,9 +187,15 @@ serve(async (req) => {
         for (const u of users) { const em = normEmail(u.email); if (em) activatedEmail[em] = !!u.last_sign_in_at; }
         if (users.length < 200) break;
       }
-      const { data: roster } = await db.from("gym_members").select("full_name, email");
+      const roster: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: page } = await db.from("gym_members").select("full_name, email").range(from, from + 999);
+        if (!page || page.length === 0) break;
+        roster.push(...page);
+        if (page.length < 1000) break;
+      }
       let onApp = 0; const notOnApp: { name: string; email: string }[] = [];
-      for (const gmr of roster ?? []) {
+      for (const gmr of roster) {
         if (activatedEmail[normEmail(gmr.email)]) onApp++;
         else notOnApp.push({ name: gmr.full_name || gmr.email || "Member", email: gmr.email });
       }

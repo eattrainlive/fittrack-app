@@ -97,7 +97,21 @@ export function useTrialStages(
             .from("review_bookings")
             .select("email,status,appointment_at"),
           supabase.from("staff_trial_stage").select("email,stage"),
-          supabase.from("gym_members").select("email,product,status"),
+          // Page the roster — a single select caps at 1000 rows, which skewed trial
+          // stage matching for members past row 1000.
+          (async () => {
+            let all: any[] = [];
+            for (let from = 0; ; from += 1000) {
+              const { data } = await supabase
+                .from("gym_members")
+                .select("email,product,status")
+                .range(from, from + 999);
+              if (!data || data.length === 0) break;
+              all = all.concat(data);
+              if (data.length < 1000) break;
+            }
+            return { data: all };
+          })(),
         ]);
       const cmap: Record<string, CohortRow> = {};
       for (const r of (cRows || []) as CohortRow[]) {

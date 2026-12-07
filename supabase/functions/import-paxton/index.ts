@@ -46,8 +46,14 @@ serve(async (req) => {
 
     // Build name -> member maps once (match by name only; no email/token in the Net2 export).
     const gmByName: Record<string, any> = {};
-    const { data: gm } = await db.from("gym_members").select("id, full_name");
-    for (const g of gm ?? []) { const k = nameKey(g.full_name); if (k) gmByName[k] = g; }
+    const gm: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data: page } = await db.from("gym_members").select("id, full_name").range(from, from + 999);
+      if (!page || page.length === 0) break;
+      gm.push(...page);
+      if (page.length < 1000) break;
+    }
+    for (const g of gm) { const k = nameKey(g.full_name); if (k) gmByName[k] = g; }
     const memByName: Record<string, any> = {};
     const { data: mem } = await db.from("members").select("id, full_name");
     for (const m of mem ?? []) { const k = nameKey(m.full_name); if (k) memByName[k] = m; }

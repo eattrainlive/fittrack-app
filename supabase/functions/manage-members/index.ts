@@ -115,8 +115,17 @@ async function inviteOne(
 
 // Fetch the full roster once (id, email, name, product, status).
 async function loadRoster(admin: any) {
-  const { data } = await admin.from("gym_members").select("id, email, full_name, product, status, joined_on, ended_on, end_date, manual_inactive_at");
-  return data ?? [];
+  // Page through the whole roster — a single select caps at Supabase's 1000-row
+  // limit, which silently dropped members past row 1000 from admin operations.
+  const cols = "id, email, full_name, product, status, joined_on, ended_on, end_date, manual_inactive_at";
+  let out: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page, error } = await admin.from("gym_members").select(cols).range(from, from + 999);
+    if (error || !page || page.length === 0) break;
+    out = out.concat(page);
+    if (page.length < 1000) break;
+  }
+  return out;
 }
 
 // Effective membership bucket: manual "left" flag wins over the Quoox status; cancelled

@@ -157,8 +157,14 @@ async function computeSummary(db: any, p: { userId: string | null; email: string
       if (link?.member_id) memberRef = String(link.member_id);
     }
     if (!memberRef && email) {
-      const { data: all } = await db.from("gym_members").select("id, email");
-      memberRef = (all ?? []).find((g: any) => normEmail(g.email) === normEmail(email))?.id ?? null;
+      // Query by email server-side (a full-table fetch truncates at 1000 rows).
+      const raw = String(email).toLowerCase().trim();
+      const cands = new Set<string>([raw, normEmail(email)]);
+      if (raw.endsWith("@gmail.com")) cands.add(raw.replace(/@gmail\.com$/, "@googlemail.com"));
+      if (raw.endsWith("@googlemail.com")) cands.add(raw.replace(/@googlemail\.com$/, "@gmail.com"));
+      const orExpr = [...cands].map((e) => `email.ilike.${e}`).join(",");
+      const { data: matches } = await db.from("gym_members").select("id, email").or(orExpr);
+      memberRef = (matches ?? []).find((g: any) => normEmail(g.email) === normEmail(email))?.id ?? null;
     }
     if (memberRef) {
       const { data } = await db.from("scan_events").select("ts, result")
