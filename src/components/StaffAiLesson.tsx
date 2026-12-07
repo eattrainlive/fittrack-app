@@ -146,8 +146,27 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [clip, setClip] = useState<{ title: string; seek: number } | null>(null);
   const [showRef, setShowRef] = useState(false);
-  const [pdfOpen, setPdfOpen] = useState(false);
   const PDF = `${ASSET}ETL_staff_guide_AI_programme.pdf`;
+
+  // Open the handout WITHOUT navigating the webview (which traps an iOS PWA with
+  // no back button). On mobile, share the file via the native sheet (has a Done
+  // button → returns to the app). On desktop, open a normal new tab.
+  const openHandout = async () => {
+    try {
+      const nav = navigator as any;
+      if (nav.canShare) {
+        const blob = await fetch(PDF).then((r) => r.blob());
+        const file = new File([blob], "ETL_AI_programme_handout.pdf", { type: "application/pdf" });
+        if (nav.canShare({ files: [file] })) {
+          await nav.share({ files: [file], title: "ETL handout" });
+          return;
+        }
+      }
+    } catch {
+      /* fall through to a new tab */
+    }
+    window.open(PDF, "_blank");
+  };
   const [done, setDone] = useState<number[]>(() => loadProgress().done);
   const [completedAt, setCompletedAt] = useState<string | undefined>(() => loadProgress().completedAt);
 
@@ -206,7 +225,7 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
           programme rules; this covers getting its output into FitTrack.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setPdfOpen(true)}>
+          <Button variant="outline" size="sm" onClick={openHandout}>
             <Download className="mr-1.5 h-4 w-4" /> Handout (PDF)
           </Button>
           <Button variant="outline" size="sm" onClick={() => setShowRef((s) => !s)}>
@@ -380,17 +399,6 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
       <Dialog open={!!lightbox} onOpenChange={(o) => !o && setLightbox(null)}>
         <DialogContent className="max-w-3xl p-2">
           {lightbox && <img src={lightbox} alt="" className="w-full rounded-lg" />}
-        </DialogContent>
-      </Dialog>
-
-      {/* Handout PDF — opens in a closable dialog (so mobile isn't trapped on the PDF) */}
-      <Dialog open={pdfOpen} onOpenChange={setPdfOpen}>
-        <DialogContent className="flex h-[80vh] max-w-3xl flex-col p-3">
-          <DialogHeader className="flex-row items-center justify-between gap-2 space-y-0">
-            <DialogTitle>Handout</DialogTitle>
-            <a href={PDF} download className="mr-6 text-xs text-primary underline">Download / open in browser</a>
-          </DialogHeader>
-          <iframe src={PDF} title="Handout PDF" className="mt-2 w-full flex-1 rounded-lg border border-border" />
         </DialogContent>
       </Dialog>
 
