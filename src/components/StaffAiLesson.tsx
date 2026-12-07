@@ -3,12 +3,14 @@
  * Staff-only. Self-contained + data-driven (CHAPTERS/STEPS/QUICK_REF below) so
  * more lessons can be added in the same format later.
  *
- * Media (full video, per-step clips, captions, posters, screenshots, PDF) is
- * served from the Supabase Storage bucket `staff-education` (public). Upload the
- * builder_pack_staff_education folder to that bucket keeping the same paths —
- * see scripts/upload_staff_lesson.md.
+ * Video: hosted on VIMEO (one walkthrough video). Chapters + "Watch this step"
+ * seek to timestamps via the Vimeo player's #t= fragment — no separate clip files.
+ * Set VIMEO_ID below to your uploaded video's id (the number in vimeo.com/XXXXX).
+ * Add chapters + captions on the Vimeo video itself.
+ *
+ * Screenshots + PDF: served from /public (public/staff-lessons/ai-programme/).
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,7 +18,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import {
   ChevronLeft,
@@ -27,123 +28,84 @@ import {
   ExternalLink,
   FileText,
   ListChecks,
+  Video,
 } from "lucide-react";
 
-const BUCKET = "staff-education";
-const assetUrl = (path: string) =>
-  supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+// ── Vimeo video id — replace with your uploaded walkthrough's id ──
+const VIMEO_ID = "1253246082";
+const hasVideo = VIMEO_ID !== "VIMEO_ID_HERE" && /^\d+$/.test(VIMEO_ID);
+const vimeoSrc = (startSecs?: number, autoplay = false) =>
+  `https://player.vimeo.com/video/${VIMEO_ID}?title=0&byline=0&portrait=0&texttrack=en${autoplay ? "&autoplay=1" : ""}${startSecs ? `#t=${Math.round(startSecs)}s` : ""}`;
+
+// Static assets (screenshots + PDF) served from /public.
+const ASSET = "/staff-lessons/ai-programme/";
 
 const LESSON_ID = "ai_programme_v1";
 
-// ── Data: video chapters (mirrors chapters.json — keep in sync if the video changes) ──
-const FULL_VIDEO = "generate_programme_with_ai_full.mp4";
-const FULL_CAPTIONS = "generate_programme_with_ai_full.vtt";
+// ── Video chapters (title + start time in the full video) ──
 const CHAPTERS = [
-  { step: "01", title: "What this covers", start: 0.0, clip: "clips/step01_what_this_covers.mp4", captions: "clips/step01_what_this_covers.vtt" },
-  { step: "02", title: "Build the programme in Claude", start: 9.5, clip: "clips/step02_build_the_programme_in_claude.mp4", captions: "clips/step02_build_the_programme_in_claude.vtt" },
-  { step: "03", title: "Paste it into AI Coach", start: 32.6, clip: "clips/step03_paste_it_into_ai_coach.mp4", captions: "clips/step03_paste_it_into_ai_coach.vtt" },
-  { step: "04", title: "Check the draft", start: 59.6, clip: "clips/step04_check_the_draft.mp4", captions: "clips/step04_check_the_draft.vtt" },
-  { step: "05", title: "Name it and set the dates", start: 83.6, clip: "clips/step05_name_it_and_set_the_dates.mp4", captions: "clips/step05_name_it_and_set_the_dates.vtt" },
-  { step: "06", title: "Read through and make changes", start: 118.9, clip: "clips/step06_read_through_and_make_changes.mp4", captions: "clips/step06_read_through_and_make_changes.vtt" },
-  { step: "07", title: "Save it and check the member view", start: 143.3, clip: "clips/step07_save_it_and_check_the_member_view.mp4", captions: "clips/step07_save_it_and_check_the_member_view.vtt" },
+  { step: "01", title: "What this covers", start: 0.0 },
+  { step: "02", title: "Build the programme in Claude", start: 9.5 },
+  { step: "03", title: "Paste it into AI Coach", start: 32.6 },
+  { step: "04", title: "Check the draft", start: 59.6 },
+  { step: "05", title: "Name it and set the dates", start: 83.6 },
+  { step: "06", title: "Read through and make changes", start: 118.9 },
+  { step: "07", title: "Save it and check the member view", start: 143.3 },
 ];
 
-// ── Data: the 7 step cards (don't line up 1:1 with chapters) ──
+// ── The 7 step cards. `seek` = the chapter timestamp its "Watch this step" plays. ──
 interface StepCard {
   n: number;
   title: string;
-  clip: string; // clip path for "Watch this step"
-  shots: string[]; // screenshot file names under handout_screenshots/
+  seek: number;
+  shots: string[];
   bullets: string[];
 }
 const STEPS: StepCard[] = [
-  {
-    n: 1,
-    title: "Build it in Claude",
-    clip: "clips/step02_build_the_programme_in_claude.mp4",
-    shots: ["claude_reply.png"],
-    bullets: [
-      "Open Claude → ETL Programme Builder project → the thread for your stream (Build Fusion / Stronger / Foundations / Performance programmes).",
-      "Type what you want, e.g. \"Build next week's programme\".",
-      "Claude replies with a programme file card (e.g. Fusion_Block2.json) and a short coach round-up.",
-      "Read the round-up. If Claude says \"two things to check\", sort those first by replying in the same thread.",
-      "Click the .json card, select everything and copy it (or download it with the arrow and copy from the file).",
-    ],
-  },
-  {
-    n: 2,
-    title: "Paste it into AI Coach",
-    clip: "clips/step03_paste_it_into_ai_coach.mp4",
-    shots: ["ai_coach.png", "pasted.png"],
-    bullets: [
-      "In FitTrack, go to Staff Hub → AI Coach.",
-      "Set Stream (e.g. Fusion) and Weeks (1–4) to match what you built.",
-      "Paste the whole thing into the chat box and send it.",
-      "Wait while it shows \"Thinking…\" — usually 1–2 minutes, longer for longer programmes. Don't refresh.",
-    ],
-  },
-  {
-    n: 3,
-    title: "Check the draft",
-    clip: "clips/step04_check_the_draft.mp4",
-    shots: ["draft.png"],
-    bullets: [
-      "The Draft programme panel fills in week by week, showing what members will see.",
-      "Scan it: right number of days, sensible exercises, nothing missing.",
-      "You can ask AI Coach to change things, but it's usually quicker in the editor.",
-      "Click Open in editor.",
-    ],
-  },
-  {
-    n: 4,
-    title: "Name it and set the dates",
-    clip: "clips/step05_name_it_and_set_the_dates.mp4",
-    shots: ["create_form.png", "week_dates.png"],
-    bullets: [
-      "Program Name: use the house style (below), e.g. Fusion W/C 7th December.",
-      "Stream: check it's right. Check Category too.",
-      "Length (Weeks): should match what you built.",
-      "Set Week Label (e.g. W/C 07/12/2026) and Week Start Date (the Monday).",
-      "Click Apply dates to all sessions, then check Day 2's date is the next day.",
-    ],
-  },
-  {
-    n: 5,
-    title: "Read through and make changes",
-    clip: "clips/step06_read_through_and_make_changes.mp4",
-    shots: ["full_view.png", "superset.png"],
-    bullets: [
-      "Click Full Program View and read the whole week (one column per day, like Everfit).",
-      "To change something, go into that day and edit the exercise directly (e.g. swap one half of a superset).",
-      "Check any variety tips at the top of the week (e.g. \"same exercise on Day 1 & Day 5\") and change if it matters.",
-    ],
-  },
-  {
-    n: 6,
-    title: "Save",
-    clip: "clips/step07_save_it_and_check_the_member_view.mp4",
-    shots: ["saved_list.png"],
-    bullets: [
-      "Scroll to the bottom and click Save Program. You'll see \"Program added!\".",
-      "It appears in the programme list under its stream, e.g. Fusion W/C 7th December.",
-    ],
-  },
-  {
-    n: 7,
-    title: "Check the member view",
-    clip: "clips/step07_save_it_and_check_the_member_view.mp4",
-    shots: ["member_card.png"],
-    bullets: [
-      "Open the member side → Workouts, and check the programme card is there with all its days and the right exercise counts.",
-    ],
-  },
+  { n: 1, title: "Build it in Claude", seek: 9.5, shots: ["claude_reply.png"], bullets: [
+    "Open Claude → ETL Programme Builder project → the thread for your stream (Build Fusion / Stronger / Foundations / Performance programmes).",
+    "Type what you want, e.g. \"Build next week's programme\".",
+    "Claude replies with a programme file card (e.g. Fusion_Block2.json) and a short coach round-up.",
+    "Read the round-up. If Claude says \"two things to check\", sort those first by replying in the same thread.",
+    "Click the .json card, select everything and copy it (or download it with the arrow and copy from the file).",
+  ] },
+  { n: 2, title: "Paste it into AI Coach", seek: 32.6, shots: ["ai_coach.png", "pasted.png"], bullets: [
+    "In FitTrack, go to Staff Hub → AI Coach.",
+    "Set Stream (e.g. Fusion) and Weeks (1–4) to match what you built.",
+    "Paste the whole thing into the chat box and send it.",
+    "Wait while it shows \"Thinking…\" — usually 1–2 minutes, longer for longer programmes. Don't refresh.",
+  ] },
+  { n: 3, title: "Check the draft", seek: 59.6, shots: ["draft.png"], bullets: [
+    "The Draft programme panel fills in week by week, showing what members will see.",
+    "Scan it: right number of days, sensible exercises, nothing missing.",
+    "You can ask AI Coach to change things, but it's usually quicker in the editor.",
+    "Click Open in editor.",
+  ] },
+  { n: 4, title: "Name it and set the dates", seek: 83.6, shots: ["create_form.png", "week_dates.png"], bullets: [
+    "Program Name: use the house style (below), e.g. Fusion W/C 7th December.",
+    "Stream: check it's right. Check Category too.",
+    "Length (Weeks): should match what you built.",
+    "Set Week Label (e.g. W/C 07/12/2026) and Week Start Date (the Monday).",
+    "Click Apply dates to all sessions, then check Day 2's date is the next day.",
+  ] },
+  { n: 5, title: "Read through and make changes", seek: 118.9, shots: ["full_view.png", "superset.png"], bullets: [
+    "Click Full Program View and read the whole week (one column per day, like Everfit).",
+    "To change something, go into that day and edit the exercise directly (e.g. swap one half of a superset).",
+    "Check any variety tips at the top of the week and change if it matters.",
+  ] },
+  { n: 6, title: "Save", seek: 143.3, shots: ["saved_list.png"], bullets: [
+    "Scroll to the bottom and click Save Program. You'll see \"Program added!\".",
+    "It appears in the programme list under its stream, e.g. Fusion W/C 7th December.",
+  ] },
+  { n: 7, title: "Check the member view", seek: 143.3, shots: ["member_card.png"], bullets: [
+    "Open the member side → Workouts, and check the programme card is there with all its days and the right exercise counts.",
+  ] },
 ];
 
 const NAMING = [
   { len: "1 week", style: "<Stream> W/C <date>", eg: "Fusion W/C 7th December" },
   { len: "Multi-week", style: "<Stream>- <start>-<end>", eg: "Fusion- 2nd-30th November" },
 ];
-
 const TIPS = [
   "Start with one week at a time until you're comfortable. Multi-week blocks take a bit more tidying up.",
   "Copy the whole JSON, from the first { to the last }. If any is missing, AI Coach can't read it.",
@@ -179,39 +141,19 @@ const loadProgress = (): { done: number[]; completedAt?: string } => {
 };
 
 export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [mainSeek, setMainSeek] = useState<number | undefined>(undefined);
   const [activeChapter, setActiveChapter] = useState(0);
-  const [speed, setSpeed] = useState(1);
   const [lightbox, setLightbox] = useState<string | null>(null);
-  const [clip, setClip] = useState<{ title: string; src: string; cap: string } | null>(null);
+  const [clip, setClip] = useState<{ title: string; seek: number } | null>(null);
   const [showRef, setShowRef] = useState(false);
   const [done, setDone] = useState<number[]>(() => loadProgress().done);
   const [completedAt, setCompletedAt] = useState<string | undefined>(() => loadProgress().completedAt);
 
-  // keep active chapter in sync with playback
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    const onTime = () => {
-      const t = v.currentTime;
-      let idx = 0;
-      for (let i = 0; i < CHAPTERS.length; i++) if (t >= CHAPTERS[i].start - 0.25) idx = i;
-      setActiveChapter(idx);
-    };
-    v.addEventListener("timeupdate", onTime);
-    return () => v.removeEventListener("timeupdate", onTime);
-  }, []);
-
-  useEffect(() => {
-    if (videoRef.current) videoRef.current.playbackRate = speed;
-  }, [speed]);
-
+  // Reload the main player at a chapter time (iframe key forces a fresh load).
+  const mainKey = useMemo(() => `${VIMEO_ID}-${mainSeek ?? "start"}`, [mainSeek]);
   const jumpTo = (i: number) => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.currentTime = CHAPTERS[i].start;
     setActiveChapter(i);
-    v.play().catch(() => {});
+    setMainSeek(CHAPTERS[i].start || 0.001); // force a change even for chapter 1
   };
 
   const toggleDone = (n: number) => {
@@ -220,9 +162,7 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
       const allDone = next.length === STEPS.length;
       const at = allDone ? (completedAt || new Date().toISOString()) : undefined;
       setCompletedAt(at);
-      try {
-        localStorage.setItem(progKey(), JSON.stringify({ done: next, completedAt: at }));
-      } catch { /* storage full — ignore */ }
+      try { localStorage.setItem(progKey(), JSON.stringify({ done: next, completedAt: at })); } catch { /* ignore */ }
       if (allDone && !completedAt) toast.success("Lesson complete — nice one!");
       return next;
     });
@@ -232,15 +172,12 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
     setCompletedAt(undefined);
     try { localStorage.removeItem(progKey()); } catch { /* ignore */ }
   };
-
   const copy = (text: string, label: string) => {
     navigator.clipboard?.writeText(text).then(
       () => toast.success(`Copied: ${label}`),
       () => toast.error("Couldn't copy — select and copy manually"),
     );
   };
-
-  // Deep links to the Staff Hub admin tabs (Admin reads this key once on mount).
   const jumpAdmin = (tab: string) => {
     try { localStorage.setItem("fittrack_admin_jump_tab", tab); } catch { /* ignore */ }
     window.location.href = "/admin";
@@ -267,7 +204,7 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
           programme rules; this covers getting its output into FitTrack.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <a href={assetUrl("ETL_staff_guide_AI_programme.pdf")} target="_blank" rel="noopener noreferrer">
+          <a href={`${ASSET}ETL_staff_guide_AI_programme.pdf`} target="_blank" rel="noopener noreferrer">
             <Button variant="outline" size="sm"><Download className="mr-1.5 h-4 w-4" /> Download the handout (PDF)</Button>
           </a>
           <Button variant="outline" size="sm" onClick={() => setShowRef((s) => !s)}>
@@ -287,9 +224,7 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
         <div className="rounded-2xl border border-border bg-card p-5 text-sm">
           <h3 className="mb-2 font-semibold">Quick reference</h3>
           <p className="mb-1 font-medium">Tips</p>
-          <ul className="mb-3 list-disc space-y-1 pl-5 text-muted-foreground">
-            {TIPS.map((t, i) => <li key={i}>{t}</li>)}
-          </ul>
+          <ul className="mb-3 list-disc space-y-1 pl-5 text-muted-foreground">{TIPS.map((t, i) => <li key={i}>{t}</li>)}</ul>
           <p className="mb-1 font-medium">If something goes wrong</p>
           <div className="mb-3 overflow-hidden rounded-lg border border-border">
             {TROUBLE.map(([p, f], i) => (
@@ -308,19 +243,24 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
       {/* Video + chapters */}
       <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
         <div className="overflow-hidden rounded-2xl border border-border bg-black">
-          <video ref={videoRef} controls className="aspect-[16/10] w-full" poster={assetUrl(`posters/step01_what_this_covers.jpg`)}>
-            <source src={assetUrl(FULL_VIDEO)} type="video/mp4" />
-            <track default kind="captions" srcLang="en" label="English" src={assetUrl(FULL_CAPTIONS)} />
-          </video>
-          <div className="flex items-center gap-2 bg-card px-3 py-2">
-            <span className="text-xs text-muted-foreground">Speed</span>
-            {[1, 1.25, 1.5, 2].map((s) => (
-              <button key={s} onClick={() => setSpeed(s)}
-                className={`rounded px-2 py-0.5 text-xs ${speed === s ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
-                {s}×
-              </button>
-            ))}
-          </div>
+          {hasVideo ? (
+            <div className="aspect-video w-full">
+              <iframe
+                key={mainKey}
+                src={vimeoSrc(mainSeek, mainSeek !== undefined)}
+                title="Walkthrough"
+                className="h-full w-full"
+                allow="autoplay; fullscreen; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          ) : (
+            <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-muted text-center text-sm text-muted-foreground">
+              <Video className="h-8 w-8 opacity-50" />
+              <span>Video not set yet.</span>
+              <span className="text-xs">Upload the walkthrough to Vimeo and set its id in StaffAiLesson.tsx.</span>
+            </div>
+          )}
         </div>
         <div className="rounded-2xl border border-border bg-card p-2">
           <p className="px-2 py-1 text-xs font-semibold uppercase text-muted-foreground">Chapters</p>
@@ -329,7 +269,7 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
               <li key={c.step}>
                 <button onClick={() => jumpTo(i)}
                   className={`flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${activeChapter === i ? "bg-primary/15 text-primary" : "hover:bg-muted"}`}>
-                  <span className="mt-0.5 text-xs font-mono opacity-60">{c.step}</span>
+                  <span className="mt-0.5 font-mono text-xs opacity-60">{c.step}</span>
                   <span>{c.title}</span>
                 </button>
               </li>
@@ -349,17 +289,18 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold">{s.title}</h3>
-                    <Button variant="outline" size="sm" className="ml-auto"
-                      onClick={() => setClip({ title: s.title, src: assetUrl(s.clip), cap: assetUrl(s.clip.replace(/\.mp4$/, ".vtt")) })}>
-                      <Play className="mr-1.5 h-3.5 w-3.5" /> Watch this step
-                    </Button>
+                    {hasVideo && (
+                      <Button variant="outline" size="sm" className="ml-auto" onClick={() => setClip({ title: s.title, seek: s.seek })}>
+                        <Play className="mr-1.5 h-3.5 w-3.5" /> Watch this step
+                      </Button>
+                    )}
                   </div>
 
                   {s.shots.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {s.shots.map((sh) => (
-                        <img key={sh} src={assetUrl(`handout_screenshots/${sh}`)} alt={sh}
-                          onClick={() => setLightbox(assetUrl(`handout_screenshots/${sh}`))}
+                        <img key={sh} src={`${ASSET}${sh}`} alt={sh}
+                          onClick={() => setLightbox(`${ASSET}${sh}`)}
                           className="h-24 cursor-zoom-in rounded-lg border border-border object-cover" loading="lazy" />
                       ))}
                     </div>
@@ -369,7 +310,6 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
                     {s.bullets.map((b, i) => <li key={i}>{b}</li>)}
                   </ul>
 
-                  {/* Per-card extras */}
                   {s.n === 1 && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {["Build next week's programme", "Build the next 2 weeks, starting Monday 14 December"].map((p) => (
@@ -441,15 +381,20 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
         </DialogContent>
       </Dialog>
 
-      {/* Clip modal */}
+      {/* Watch-this-step modal (same video, seeked to the step) */}
       <Dialog open={!!clip} onOpenChange={(o) => !o && setClip(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader><DialogTitle>{clip?.title}</DialogTitle></DialogHeader>
-          {clip && (
-            <video controls autoPlay className="w-full rounded-lg">
-              <source src={clip.src} type="video/mp4" />
-              <track default kind="captions" srcLang="en" label="English" src={clip.cap} />
-            </video>
+          {clip && hasVideo && (
+            <div className="aspect-video w-full">
+              <iframe
+                src={vimeoSrc(clip.seek, true)}
+                title={clip.title}
+                className="h-full w-full rounded-lg"
+                allow="autoplay; fullscreen; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
           )}
         </DialogContent>
       </Dialog>
