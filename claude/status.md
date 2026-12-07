@@ -2212,3 +2212,13 @@ To run the trial: put Template B in the external Claude prompt → generate the 
 
 ## 2026-12-07 — AI builder 400: thinking param format changed on new Sonnet
 Model fix (claude-sonnet-5-5) was correct, but the call sent `thinking: {type:"disabled"}` which the new model rejects (400): "send thinking:{type:'between_tools'} instead". Changed `{type:"disabled"}` → `{type:"between_tools"}` in coach-agent (L135), generate-workout (L554), group-pt-generate (L649). Compile OK. Re-deploy all three edge functions. (The think-path `output_config:{effort:"medium"}` in generate/group-pt was NOT reported erroring — leave unless the Generate button later 400s on it.)
+
+## 2026-12-07 — Staff Education lesson: "Generate next week's programme using AI"
+New staff-only lesson. Files:
+  - src/components/StaffAiLesson.tsx — self-contained, data-driven (CHAPTERS/STEPS/QUICK_REF). Header+PDF, chaptered video player (captions default, 1/1.25/1.5/2x, clickable chapter list with active highlight), 7 step cards (screenshot lightbox, bullets, "Watch this step" clip modal, copy-prompt buttons on card 1, naming table+copy on card 4, Regenerate/Shuffle warning on card 5, Done ticks), quick-reference toggle (tips/troubleshooting/glossary), per-staff completion in localStorage (key fittrack_lesson_ai_programme_v1_<staff>, records completedAt), deep links.
+  - src/components/StaffGuides.tsx — added a "Staff Education" launcher card above Staff Guides that opens the lesson.
+  - src/pages/Admin.tsx — reads one-shot localStorage `fittrack_admin_jump_tab` on mount so the lesson's "Open AI Coach" (ai-coach) / "Open programme list" (programs) deep links land on the right tab.
+Compile-check OK all. Frontend → auto-deploys via GitHub/Netlify.
+
+ASSETS (hard dependency): media served from Supabase Storage bucket `staff-education` (public), paths matching chapters.json (full mp4+vtt, ETL_staff_guide_AI_programme.pdf, clips/*, posters/*, handout_screenshots/*). Upload with builder_pack_staff_education/upload_to_supabase.sh (creates the public bucket + uploads, preserving paths). Until uploaded, the player/screenshots show broken media.
+Completion persistence is localStorage per device; a staff_lesson_progress table could be added later for cross-device + Staff Education progress reporting.

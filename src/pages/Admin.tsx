@@ -332,6 +332,18 @@ const Admin = () => {
 
   // Members State
   const [activeTab, setActiveTab] = useState("today");
+  // Deep-link: a Staff Education lesson can ask us to open a specific tab once.
+  useEffect(() => {
+    try {
+      const jt = localStorage.getItem("fittrack_admin_jump_tab");
+      if (jt) {
+        localStorage.removeItem("fittrack_admin_jump_tab");
+        setActiveTab(jt);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   // Nutrition section flags
   const [appFlags, setAppFlags] = useState<any>(null);
