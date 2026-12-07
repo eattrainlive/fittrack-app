@@ -10,7 +10,7 @@
  *
  * Screenshots + PDF: served from /public (public/staff-lessons/ai-programme/).
  */
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -141,21 +141,57 @@ const loadProgress = (): { done: number[]; completedAt?: string } => {
 };
 
 export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
-  const [mainSeek, setMainSeek] = useState<number | undefined>(undefined);
   const [activeChapter, setActiveChapter] = useState(0);
   const [lightbox, setLightbox] = useState<string | null>(null);
-  const [clip, setClip] = useState<{ title: string; seek: number } | null>(null);
   const [showRef, setShowRef] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const playerRef = useRef<any>(null);
+  const playerWrapRef = useRef<HTMLDivElement | null>(null);
   const [pdfOpen, setPdfOpen] = useState(false);
   const HANDOUT_PAGES = 6; // handout rendered to page images (scrolls on mobile)
   const [done, setDone] = useState<number[]>(() => loadProgress().done);
   const [completedAt, setCompletedAt] = useState<string | undefined>(() => loadProgress().completedAt);
 
-  // Reload the main player at a chapter time (iframe key forces a fresh load).
-  const mainKey = useMemo(() => `${VIMEO_ID}-${mainSeek ?? "start"}`, [mainSeek]);
+  // Control the already-loaded Vimeo player via its JS API — seeking + play on a
+  // user tap is reliable (reloading the iframe with autoplay stalls on mobile).
+  useEffect(() => {
+    if (!hasVideo) return;
+    let cancelled = false;
+    const init = () => {
+      const V = (window as any).Vimeo;
+      if (cancelled || !V || !iframeRef.current || playerRef.current) return;
+      playerRef.current = new V.Player(iframeRef.current);
+      playerRef.current.on("timeupdate", (d: any) => {
+        const t = d?.seconds ?? 0;
+        let idx = 0;
+        for (let i = 0; i < CHAPTERS.length; i++) if (t >= CHAPTERS[i].start - 0.25) idx = i;
+        setActiveChapter(idx);
+      });
+    };
+    if ((window as any).Vimeo) { init(); return () => { cancelled = true; }; }
+    let s = document.getElementById("vimeo-player-api") as HTMLScriptElement | null;
+    if (!s) {
+      s = document.createElement("script");
+      s.id = "vimeo-player-api";
+      s.src = "https://player.vimeo.com/api/player.js";
+      document.body.appendChild(s);
+    }
+    s.addEventListener("load", init);
+    return () => { cancelled = true; s?.removeEventListener("load", init); };
+  }, []);
+
+  const seekAndPlay = (t: number) => {
+    const p = playerRef.current;
+    if (!p) return;
+    p.setCurrentTime(t).then(() => p.play()).catch(() => {});
+  };
   const jumpTo = (i: number) => {
     setActiveChapter(i);
-    setMainSeek(CHAPTERS[i].start || 0.001); // force a change even for chapter 1
+    seekAndPlay(CHAPTERS[i].start);
+  };
+  const watchStep = (seek: number) => {
+    playerWrapRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    seekAndPlay(seek);
   };
 
   const toggleDone = (n: number) => {
@@ -244,12 +280,12 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
 
       {/* Video + chapters */}
       <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
-        <div className="overflow-hidden rounded-2xl border border-border bg-black">
+        <div ref={playerWrapRef} className="overflow-hidden rounded-2xl border border-border bg-black">
           {hasVideo ? (
             <div className="aspect-video w-full">
               <iframe
-                key={mainKey}
-                src={vimeoSrc(mainSeek, mainSeek !== undefined)}
+                ref={iframeRef}
+                src={vimeoSrc()}
                 title="Walkthrough"
                 className="h-full w-full"
                 allow="autoplay; fullscreen; picture-in-picture"
@@ -292,7 +328,7 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold">{s.title}</h3>
                     {hasVideo && (
-                      <Button variant="outline" size="sm" className="ml-auto" onClick={() => setClip({ title: s.title, seek: s.seek })}>
+                      <Button variant="outline" size="sm" className="ml-auto" onClick={() => watchStep(s.seek)}>
                         <Play className="mr-1.5 h-3.5 w-3.5" /> Watch this step
                       </Button>
                     )}
@@ -403,23 +439,6 @@ export function StaffAiLesson({ onBack }: { onBack?: () => void }) {
         </DialogContent>
       </Dialog>
 
-      {/* Watch-this-step modal (same video, seeked to the step) */}
-      <Dialog open={!!clip} onOpenChange={(o) => !o && setClip(null)}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader><DialogTitle>{clip?.title}</DialogTitle></DialogHeader>
-          {clip && hasVideo && (
-            <div className="aspect-video w-full">
-              <iframe
-                src={vimeoSrc(clip.seek, true)}
-                title={clip.title}
-                className="h-full w-full rounded-lg"
-                allow="autoplay; fullscreen; picture-in-picture"
-                allowFullScreen
-              />
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
