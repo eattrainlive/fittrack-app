@@ -2201,3 +2201,11 @@ Compile-check OK all. Final grep: NO uncapped `gym_members.select` left in src/ 
 
 Edge fns needing Supabase deploy (this batch + earlier): check-in, member-activity, manage-members, progress-summary, usage-report, import-paxton, gymos-webhook.
 Frontend (auto-deploys via GitHub→Netlify): trialStages.ts, MembersGrid.tsx, store.ts, etc.
+
+## 2026-12-07 — AI model fix + Performance plans-mode trial setup
+
+MODEL fix: coach-agent, generate-workout, group-pt-generate all had hardcoded `MODEL="claude-sonnet-5"` (retired alias → the "AI request failed: non-2xx" the builder was throwing). Changed all three to `Deno.env.get("CLAUDE_MODEL") ?? "claude-sonnet-5-5"` — current Sonnet, overridable via a CLAUDE_MODEL secret without redeploy. Compile-check OK. DEPLOY: edge functions via Supabase (`supabase functions deploy coach-agent generate-workout group-pt-generate`). If claude-sonnet-5-5 isn't the right id, set the CLAUDE_MODEL secret instead of editing code.
+
+Performance plans-mode trial: NO app code needed — plans mode is data-driven (gatingMode derived from session plans tags) and fully stream-agnostic (Admin save isPlans, validatePlansProgram, planGating visibility, coach-agent paste parsing all generic). Confirmed validator derives per-plan counts from week 1 (no fixed plan-N=N rule), so Performance can use any split. Updated `claude/plans_import_format.md`: generalised beyond Stronger, added Template B (Performance hybrid 10-session split, strength+engine per session) for the external programme-writing prompt. Generate button still produces stacked/minDays for Performance; the trial goes via the paste builder.
+
+To run the trial: put Template B in the external Claude prompt → generate the 4-week block → paste into AI Coach → Open in editor → save (saves as plans mode) → verify member view shows 2/3/4/5 sessions.

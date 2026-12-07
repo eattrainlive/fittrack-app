@@ -11,7 +11,9 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const MODEL = "claude-sonnet-5";
+// Override with the CLAUDE_MODEL secret without a redeploy. Default is the current
+// GA Sonnet; the bare "claude-sonnet-5" alias was retired and 404'd every call.
+const MODEL = Deno.env.get("CLAUDE_MODEL") ?? "claude-sonnet-5-5";
 const MAX_TOKENS = 16000;
 const ANTHROPIC = "https://api.anthropic.com/v1/messages";
 const cors = {

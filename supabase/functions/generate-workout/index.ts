@@ -35,7 +35,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const MODEL = "claude-sonnet-5";
+// Override with the CLAUDE_MODEL secret without a redeploy. Default is the current
+// GA Sonnet; the bare "claude-sonnet-5" alias was retired and 404'd every call.
+const MODEL = Deno.env.get("CLAUDE_MODEL") ?? "claude-sonnet-5-5";
 const MAX_TOKENS = 12000;
 
 // `plans`/`planOrder` are set on plan-gated streams (Stronger). On those the member
