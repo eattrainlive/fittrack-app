@@ -203,6 +203,16 @@ export function StaffGuides() {
     load();
   }, []);
 
+  const lessonSections = useMemo(() => {
+    const map = new Map<string, typeof STAFF_LESSONS>();
+    for (const l of STAFF_LESSONS) {
+      const key = l.section || "General";
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(l);
+    }
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, []);
+
   const categories = useMemo(() => {
     const map = new Map<string, StaffGuide[]>();
     for (const g of guides) {
@@ -416,49 +426,60 @@ export function StaffGuides() {
           <CardTitle>Staff Education</CardTitle>
           <CardDescription>Guided lessons with video and steps. Staff only.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-2">
-          {STAFF_LESSONS.map((l) => {
-            const doneBy = completions[l.id] || [];
-            return (
-              <div key={l.id} className="rounded-xl border border-border bg-muted/30">
-                <button
-                  onClick={() => setOpenLessonId(l.id)}
-                  className="flex w-full items-center gap-3 p-3 text-left hover:bg-muted/50"
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-                    <Video className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium leading-snug">{l.title}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      Video walkthrough + {l.steps.length} steps · {l.minutes}
-                    </span>
-                  </span>
-                  <ChevronLeft className="h-4 w-4 rotate-180 text-muted-foreground" />
-                </button>
-                <div className="border-t border-border px-3 py-2">
-                  {doneBy.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">Not completed by anyone yet.</p>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        Completed by {doneBy.length}:
-                      </span>
-                      {doneBy.map((d, i) => (
-                        <span
-                          key={i}
-                          className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
-                        >
-                          {d.name}
-                          <span className="opacity-70">· {fmtDone(d.at)}</span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
+        <CardContent className="space-y-4">
+          {lessonSections.map(([section, lessons]) => (
+            <div key={section} className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Folder className="h-4 w-4 text-primary shrink-0" />
+                <span className="font-bold text-sm">{section}</span>
+                <span className="ml-auto rounded-full bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  {lessons.length}
+                </span>
               </div>
-            );
-          })}
+              {lessons.map((l) => {
+                const doneBy = completions[l.id] || [];
+                return (
+                  <div key={l.id} className="rounded-xl border border-border bg-muted/30">
+                    <button
+                      onClick={() => setOpenLessonId(l.id)}
+                      className="flex w-full items-center gap-3 p-3 text-left hover:bg-muted/50"
+                    >
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                        <Video className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium leading-snug">{l.title}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          Video walkthrough + {l.steps.length} steps · {l.minutes}
+                        </span>
+                      </span>
+                      <ChevronLeft className="h-4 w-4 rotate-180 text-muted-foreground" />
+                    </button>
+                    <div className="border-t border-border px-3 py-2">
+                      {doneBy.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">Not completed by anyone yet.</p>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-medium text-muted-foreground">
+                            Completed by {doneBy.length}:
+                          </span>
+                          {doneBy.map((d, i) => (
+                            <span
+                              key={i}
+                              className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
+                            >
+                              {d.name}
+                              <span className="opacity-70">· {fmtDone(d.at)}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </CardContent>
       </Card>
 

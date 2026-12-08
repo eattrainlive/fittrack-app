@@ -23,6 +23,7 @@ export interface LessonStep {
 
 export interface LessonConfig {
   id: string;
+  section: string; // groups lessons into folders in the Staff Education list
   title: string;
   minutes: string; // e.g. "About 10 minutes"
   intro: string;
@@ -44,6 +45,7 @@ export interface LessonConfig {
 // ── Lesson 1: Generate next week's programme using AI ──────────────────────────
 const aiProgramme: LessonConfig = {
   id: "ai_programme_v1",
+  section: "Programming",
   title: "Generate next week's programme using AI",
   minutes: "About 10 minutes per week of programme",
   intro:
@@ -143,6 +145,7 @@ const aiProgramme: LessonConfig = {
 // ── Lesson 2: Edit a 12-week PT programme ──────────────────────────────────────
 const edit12Week: LessonConfig = {
   id: "edit_12_week_pt_v1",
+  section: "Programming",
   title: "Edit a 12-week PT programme",
   minutes: "About 10 minutes",
   intro:
