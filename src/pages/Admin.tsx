@@ -76,6 +76,7 @@ import {
   getExerciseEnrichment,
   deleteProgramRow,
 } from "@/lib/store";
+import { bigSet } from "@/lib/bigStore";
 import { dateAllSessions, dateWeekSessions } from "@/lib/programDates";
 import {
   dateWeekSessionsForCategory,
@@ -1857,7 +1858,7 @@ const Admin = () => {
   const handleDeleteProgram = async (id: string) => {
     const updated = programs.filter((p) => p.id !== id);
     setPrograms(updated);
-    localStorage.setItem("fittrack_programs", JSON.stringify(updated));
+    bigSet("fittrack_programs", JSON.stringify(updated));
     const res = await deleteProgramRow(id);
     toast[res.success ? "success" : "error"](
       res.success ? "Program deleted" : "Delete failed",

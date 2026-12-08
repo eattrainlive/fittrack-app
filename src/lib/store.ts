@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/authUser";
 import { supabase } from "./supabase";
 import { logError } from "./errorLog";
 import { safeLocalSet } from "./safeStorage";
+import { bigGet, bigSet } from "./bigStore";
 import { cleanExercises } from "./exerciseSync";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -88,7 +89,7 @@ export const flushRetryQueue = async () => {
         clearDirty("programs");
         continue;
       }
-      const local = localStorage.getItem("fittrack_programs");
+      const local = bigGet("fittrack_programs");
       if (local) {
         await savePrograms(JSON.parse(local));
       }
@@ -100,7 +101,7 @@ export const flushRetryQueue = async () => {
         clearDirty("exercises");
         continue;
       }
-      const local = localStorage.getItem("fittrack_exercises");
+      const local = bigGet("fittrack_exercises");
       if (local) {
         await saveExercises(JSON.parse(local));
       }
@@ -683,8 +684,15 @@ export const defaultPrograms = [
 ];
 
 export const getExercises = () => {
-  const stored = localStorage.getItem("fittrack_exercises");
-  if (stored) return JSON.parse(stored);
+  const stored = bigGet("fittrack_exercises");
+  if (stored) {
+    try {
+      const arr = JSON.parse(stored);
+      if (Array.isArray(arr) && arr.length > 0) return arr;
+    } catch {
+      /* fall through */
+    }
+  }
   return defaultExercises; // fallback so the app isn't blank before the first sync
 };
 
@@ -700,7 +708,7 @@ export const getExerciseEnrichment = async () => {
 export const saveExercises = async (
   exercises: any[],
 ): Promise<{ success: boolean; error?: any }> => {
-  safeLocalSet("fittrack_exercises", JSON.stringify(exercises));
+  bigSet("fittrack_exercises", JSON.stringify(exercises));
   markDirty("exercises");
   setSyncStatus("saving");
   try {
@@ -743,7 +751,7 @@ export const saveExercises = async (
 };
 
 export const getPrograms = () => {
-  const stored = localStorage.getItem("fittrack_programs");
+  const stored = bigGet("fittrack_programs");
   if (stored) {
     try {
       const arr = JSON.parse(stored);
@@ -762,7 +770,7 @@ export const getPrograms = () => {
 export const savePrograms = async (
   programs: any[],
 ): Promise<{ success: boolean; error?: any }> => {
-  safeLocalSet("fittrack_programs", JSON.stringify(programs));
+  bigSet("fittrack_programs", JSON.stringify(programs));
   markDirty("programs");
   setSyncStatus("saving");
   try {
@@ -1614,7 +1622,7 @@ export const syncFromSupabase = async () => {
 
     // Guard: only overwrite local if store is NOT dirty (no pending unconfirmed writes)
     if (ex.data && ex.data.length > 0 && !isDirty("exercises")) {
-      safeLocalSet(
+      bigSet(
         "fittrack_exercises",
         JSON.stringify(cleanExercises(ex.data)),
       );
@@ -1660,7 +1668,7 @@ export const syncFromSupabase = async () => {
           return { ...extraData, ...nonNull };
         });
       }
-      safeLocalSet("fittrack_programs", JSON.stringify(activePrg));
+      bigSet("fittrack_programs", JSON.stringify(activePrg));
     } else if (isDirty("programs")) {
       // Shared library: the CLOUD is the source of truth. flushRetryQueue() above has
       // already pushed any genuine pending staff edits, so prg.data already includes
@@ -1672,7 +1680,7 @@ export const syncFromSupabase = async () => {
       clearDirty("programs");
       dequeue("programs");
       if (prg.data && prg.data.length > 0) {
-        safeLocalSet("fittrack_programs", JSON.stringify(prg.data));
+        bigSet("fittrack_programs", JSON.stringify(prg.data));
       }
     }
 

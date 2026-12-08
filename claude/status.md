@@ -2336,3 +2336,21 @@ Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme star
 - STILL GATING for Michael's phone: iOS was resuming a frozen webview (reopened on Workouts, not
   home) so it never ran new code. Needs one true cold launch (delete icon → power phone off/on →
   open in Safari → re-add) to load this build once; then it's fixed permanently.
+
+## 2026-12-08 — ACTUAL ROOT CAUSE: programmes blob exceeded Safari's ~5MB localStorage cap
+- Console on failing Safari: `localStorage still full after eviction – "fittrack_programs"`.
+  Programmes alone = 2.90 MB; with exercise library + history it exceeds Safari/iOS's ~5MB
+  localStorage cap (Chrome ~10MB, which is why Chrome always worked). The write failed, so
+  programmes never cached → empty list. ALL Safari/WebKit (desktop + every iPhone) hit it.
+- FIX: new src/lib/bigStore.ts — IndexedDB-backed (hundreds of MB) store with a synchronous
+  in-memory mirror, so getPrograms()/getExercises() stay synchronous. Keys: fittrack_programs,
+  fittrack_exercises.
+  - store.ts: all reads → bigGet, all writes → bigSet (getPrograms/getExercises/savePrograms/
+    saveExercises/flush-push/sync clean+dirty paths). Admin.tsx delete → bigSet.
+  - main.tsx: hydrateBigStore(BIG_KEYS) before render (+ migrates legacy localStorage copy into
+    IndexedDB, frees the ls slot); fires fittrack_synced after hydrate.
+  - userCache.ts clearUserCaches: also bigRemove(BIG_KEYS) on user switch.
+  - IndexedDB unavailable/private-mode → falls back to localStorage/in-memory; never hangs
+    (hydrate gated with .finally, openDb resolves null on failure).
+- All changed files esbuild-clean. NEEDS in-browser verification after deploy: Safari should no
+  longer log the quota warning and programmes should show.

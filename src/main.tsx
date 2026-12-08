@@ -3,7 +3,18 @@ import App from "./App.tsx";
 import "./index.css";
 import "./pwa-manifest";
 import { registerServiceWorker, startVersionGate } from "./sw-register";
+import { hydrateBigStore, BIG_KEYS } from "./lib/bigStore";
 import { logError } from "./lib/errorLog";
+
+// Load the big caches (programmes, exercise library) from IndexedDB into memory
+// BEFORE the app renders, so getPrograms()/getExercises() return real data on the
+// first paint. Migrates any legacy localStorage copy in. Fire the usual sync event
+// so pages re-read once hydration finishes (it's fast, but async).
+const hydrateBig = hydrateBigStore(BIG_KEYS)
+  .then((any) => {
+    if (any) window.dispatchEvent(new Event("fittrack_synced"));
+  })
+  .catch(() => {});
 
 // Catch uncaught client errors so they land in error_log (staff can see them).
 // Some browser warnings are benign noise and not real errors — don't log them.
@@ -59,7 +70,12 @@ const _slug = window.location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
 if (MACHINE_REDIRECTS[_slug]) {
   window.location.replace(MACHINE_REDIRECTS[_slug]);
 } else {
-  createRoot(document.getElementById("root")!).render(<App />);
+  // Render after the big caches hydrate from IndexedDB so programmes/exercises are
+  // present on first paint. hydrateBigStore always resolves (even if IndexedDB is
+  // unavailable), so this can never hang the app.
+  hydrateBig.finally(() => {
+    createRoot(document.getElementById("root")!).render(<App />);
+  });
   // Register the self-updating service worker (production only).
   registerServiceWorker();
   // Runtime version gate — auto-reload stale installed PWAs on next open/focus.

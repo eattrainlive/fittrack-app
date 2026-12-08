@@ -10,6 +10,7 @@
  */
 
 import { supabase } from "./supabase";
+import { bigRemove, BIG_KEYS } from "./bigStore";
 import { safeLocalSet } from "./safeStorage";
 
 /** All localStorage keys that hold per-user data. */
@@ -39,6 +40,9 @@ export const USER_CACHE_KEYS = [
 /** Clear ALL user-scoped local caches. Call on sign-out / user-switch. */
 export const clearUserCaches = () => {
   USER_CACHE_KEYS.forEach((k) => localStorage.removeItem(k));
+  // The big caches (programmes, exercise library) live in IndexedDB now, not
+  // localStorage, so clear them there too or the previous user's data lingers.
+  BIG_KEYS.forEach((k) => bigRemove(k));
 };
 
 /**
