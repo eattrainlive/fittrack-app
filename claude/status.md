@@ -2310,3 +2310,14 @@ Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme star
   next open(s) with no reboot / no clearing. Reboot remains only a last resort for an
   extremely churned device (Michael's test phone today), not a member instruction.
 - Member-facing recovery if ever needed: "fully close the app and reopen it twice." No reboot.
+
+## 2026-12-08 — REAL FIX: staff device trapped with empty programmes/exercises cache
+- THE recurring "programmes blank on my phone" cause (staff devices only): sync's dirty
+  branch for programs/exercises did `if (local) savePrograms(JSON.parse(local))` — but "[]"
+  is truthy, so a staff device with an EMPTY local cache + dirty flag re-pushed empty and
+  NEVER pulled the real data from cloud → trapped blank forever. History unaffected (different
+  path), which is why history showed but programmes didn't on the same installed app.
+- Fix: only re-push when staff AND local array length > 0. Empty/absent local now falls through
+  to clear-dirty + load-from-cloud (same as a member). Applied to BOTH programs and exercises.
+- Self-heals on next sync for any staff device once on this build (no reinstall/reboot needed).
+- This — not PWA caching — was the actual repeat offender ("we've had this before"). esbuild-clean.

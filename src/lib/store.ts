@@ -1608,11 +1608,19 @@ export const syncFromSupabase = async () => {
         JSON.stringify(cleanExercises(ex.data)),
       );
     } else if (isDirty("exercises")) {
-      // Only staff should re-push the shared exercise library.
+      // Only staff should re-push the shared exercise library — AND only if their
+      // local copy actually has content. An empty local cache is never a genuine
+      // edit worth preserving (it happens after eviction / a fresh install while the
+      // staff flag + dirty flag persist); treating it as dirty would re-push nothing
+      // and never pull the real library down, trapping the device empty. So an empty
+      // local falls through to the member path: clear dirty + load from cloud.
       const isStaff = localStorage.getItem("fittrack_is_staff") === "true";
-      if (isStaff) {
-        const local = localStorage.getItem("fittrack_exercises");
-        if (local) saveExercises(JSON.parse(local));
+      let localArr: any[] = [];
+      try {
+        localArr = JSON.parse(localStorage.getItem("fittrack_exercises") || "[]");
+      } catch {}
+      if (isStaff && Array.isArray(localArr) && localArr.length > 0) {
+        saveExercises(localArr);
       } else {
         clearDirty("exercises");
         dequeue("exercises");
@@ -1652,12 +1660,20 @@ export const syncFromSupabase = async () => {
       }
       safeLocalSet("fittrack_programs", JSON.stringify(activePrg));
     } else if (isDirty("programs")) {
-      // Only staff should re-push programmes to the shared library.
-      // For members, just clear the dirty flag and load from cloud.
+      // Only staff should re-push programmes to the shared library — AND only if
+      // their local copy actually has content. An empty local list is never a real
+      // edit worth preserving (it happens after cache eviction / a fresh install
+      // while the staff + dirty flags persist). The old code treated "[]" as truthy
+      // and re-pushed it, so a staff device NEVER pulled the real programmes down and
+      // stayed blank forever. An empty/absent local now falls through to the member
+      // path: clear dirty + load the programmes from the cloud.
       const isStaff = localStorage.getItem("fittrack_is_staff") === "true";
-      if (isStaff) {
-        const local = localStorage.getItem("fittrack_programs");
-        if (local) savePrograms(JSON.parse(local));
+      let localArr: any[] = [];
+      try {
+        localArr = JSON.parse(localStorage.getItem("fittrack_programs") || "[]");
+      } catch {}
+      if (isStaff && Array.isArray(localArr) && localArr.length > 0) {
+        savePrograms(localArr);
       } else {
         clearDirty("programs");
         dequeue("programs");
