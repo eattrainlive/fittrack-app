@@ -1546,10 +1546,21 @@ export const syncFromSupabase = async () => {
       const t = Number(localStorage.getItem("fittrack_refdata_synced_at") || 0);
       return t > 0 && Date.now() - t < REF_TTL;
     })();
+    // Only skip the re-pull when we hold a NON-EMPTY cache. An empty array ("[]")
+    // is still a truthy string, so checking the key alone would wrongly skip and
+    // leave the screen blank — we must confirm there's actually cached content.
+    const hasCached = (key: string): boolean => {
+      try {
+        const arr = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(arr) && arr.length > 0;
+      } catch {
+        return false;
+      }
+    };
     const skipExercises =
-      refFresh && !isDirty("exercises") && !!localStorage.getItem("fittrack_exercises");
+      refFresh && !isDirty("exercises") && hasCached("fittrack_exercises");
     const skipPrograms =
-      refFresh && !isDirty("programs") && !!localStorage.getItem("fittrack_programs");
+      refFresh && !isDirty("programs") && hasCached("fittrack_programs");
 
     // Use allSettled so one failing query (e.g. a missing table) can't wipe out everything else.
     const results = await Promise.allSettled([

@@ -2263,3 +2263,10 @@ Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme star
   appear within 10 min. User-scoped reads unchanged. esbuild-clean.
 - FUTURE (not done): programs.select("*") pulls full payload for ALL programmes; could fetch a
   light list + load full programme on demand, or scope by member stream. Bigger/riskier change.
+
+## 2026-12-08 — Fix: ref-data gate must check cache is non-empty
+- Bug in the REF_TTL gate: skip test used `!!localStorage.getItem(key)`, but an empty
+  array "[]" is truthy → it skipped re-fetching programmes when the cache was empty,
+  blanking the programme list (history was unaffected as it isn't gated).
+- Fix: hasCached(key) parses and requires Array length > 0 before skipping. Empty cache
+  now always re-fetches. esbuild-clean.
