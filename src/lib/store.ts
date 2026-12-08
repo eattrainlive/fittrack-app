@@ -744,8 +744,19 @@ export const saveExercises = async (
 
 export const getPrograms = () => {
   const stored = localStorage.getItem("fittrack_programs");
-  if (stored) return JSON.parse(stored);
-  return defaultPrograms;
+  if (stored) {
+    try {
+      const arr = JSON.parse(stored);
+      if (Array.isArray(arr)) return arr;
+    } catch {
+      /* fall through */
+    }
+  }
+  // No real programmes cached yet (fresh/evicted). Return EMPTY, never the old seed
+  // templates — showing "Full Body Basics / Upper Body Power / Leg Day Crusher" from
+  // defaultPrograms made it look like the app had reverted. The real library arrives
+  // on the next sync (the Workouts page re-reads on the `fittrack_synced` event).
+  return [];
 };
 
 export const savePrograms = async (
