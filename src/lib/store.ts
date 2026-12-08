@@ -1534,10 +1534,31 @@ export const syncFromSupabase = async () => {
     // Flush any pending queued writes BEFORE syncing (push local → cloud first)
     await flushRetryQueue();
 
+    // The exercise library and the full programmes list are SHARED reference data
+    // (every member pulls the whole gym's set) and they grow over time, so re-pulling
+    // them on every sync is the biggest DB-memory cost during a login rush. Gate them
+    // behind a short freshness window: if we refreshed within REF_TTL and we already
+    // hold a cache (and have no pending local edits), reuse the cache instead of
+    // re-reading. New programmes/exercises still appear within REF_TTL. Staff edits
+    // (isDirty) always bypass the gate so publishing is never delayed.
+    const REF_TTL = 10 * 60 * 1000; // 10 minutes
+    const refFresh = (() => {
+      const t = Number(localStorage.getItem("fittrack_refdata_synced_at") || 0);
+      return t > 0 && Date.now() - t < REF_TTL;
+    })();
+    const skipExercises =
+      refFresh && !isDirty("exercises") && !!localStorage.getItem("fittrack_exercises");
+    const skipPrograms =
+      refFresh && !isDirty("programs") && !!localStorage.getItem("fittrack_programs");
+
     // Use allSettled so one failing query (e.g. a missing table) can't wipe out everything else.
     const results = await Promise.allSettled([
-      supabase.from("exercises").select("*"),
-      supabase.from("programs").select("*"),
+      skipExercises
+        ? Promise.resolve({ data: null })
+        : supabase.from("exercises").select("*"),
+      skipPrograms
+        ? Promise.resolve({ data: null })
+        : supabase.from("programs").select("*"),
       supabase.from("workout_history").select("*").eq("user_id", user.id),
       supabase.from("bodyweight_history").select("*").eq("user_id", user.id),
       supabase.from("personal_records").select("*").eq("user_id", user.id),
@@ -1664,6 +1685,17 @@ export const syncFromSupabase = async () => {
         if (prg.data && prg.data.length > 0) {
           safeLocalSet("fittrack_programs", JSON.stringify(prg.data));
         }
+      }
+    }
+
+    // Mark reference data (exercises + programmes) as freshly synced so the next
+    // sync within REF_TTL can reuse the cache instead of re-pulling them. Only
+    // stamp when we actually fetched at least one of them this run.
+    if (!skipExercises || !skipPrograms) {
+      try {
+        localStorage.setItem("fittrack_refdata_synced_at", String(Date.now()));
+      } catch {
+        /* ignore */
       }
     }
 

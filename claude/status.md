@@ -2249,3 +2249,17 @@ Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme star
   dropping below complete or Reset → delete the row. Per-step ticks still localStorage.
 - StaffGuides.tsx: Staff Education card now shows, under each lesson, "Completed by N: <name · date>" chips (or "Not completed by anyone yet"); refreshes on return from a lesson.
 - All files esbuild-clean.
+
+## 2026-12-08 — DB load: gate shared reference reads (Nano→Micro incident)
+- Incident: project went Unhealthy (Nano 0.5GB RAM maxed under afternoon login burst);
+  auth queries hung → app-wide "sign in timed out". Fixed by restart + upgrade Nano→Micro
+  (1GB, same price). Platform itself was fine (Supabase status all green).
+- Root cause: every sync re-pulls shared, ever-growing reference data — exercises.select("*")
+  and programs.select("*") (whole gym's programmes) — for every member. Heaviest DB-memory
+  cost during concurrent logins.
+- Fix (store.ts syncFromSupabase): gate those two behind a 10-min freshness window
+  (fittrack_refdata_synced_at). If cache fresh + present + not dirty → skip the re-pull, reuse
+  cache. Staff edits (isDirty) always bypass so publishing isn't delayed. New progs/exercises
+  appear within 10 min. User-scoped reads unchanged. esbuild-clean.
+- FUTURE (not done): programs.select("*") pulls full payload for ALL programmes; could fetch a
+  light list + load full programme on demand, or scope by member stream. Bigger/riskier change.
