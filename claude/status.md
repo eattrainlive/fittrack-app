@@ -2270,3 +2270,21 @@ Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme star
   blanking the programme list (history was unaffected as it isn't gated).
 - Fix: hasCached(key) parses and requires Array length > 0 before skipping. Empty cache
   now always re-fetches. esbuild-clean.
+
+## 2026-12-08 — ROOT CAUSE: PWA auto-update was switched off (build command)
+- Symptom: new deploys reliably reached laptops/browsers but NOT installed home-screen
+  PWAs (chronic "works on laptop, not phone"; today manifested as programmes blank on
+  phone while laptop + Staff Hub showed all 19).
+- Cause: package.json "build" = `vite build`, and there was NO netlify.toml, so Netlify ran
+  plain vite build and SKIPPED build.js. build.js is what (a) stamps a unique BUILD_ID into
+  dist/sw.js so the SW bytes change each deploy, and (b) writes dist/version.json for the
+  runtime version gate. Without it: sw.js shipped with literal __BUILD_ID__ (never changed →
+  SW never "updated"), and version.json 404'd (gate fetched it, failed, gave up). So the
+  entire self-update mechanism was dead and PWAs served old bundles indefinitely.
+- Fix: added netlify.toml with command = "node build.js", publish = "dist". build.js runs
+  `npm run build` (vite) with VITE_BUILD_ID, then stamps sw.js + writes version.json.
+- Retroactive: once deployed, version.json exists; existing stale PWAs fetch it on next open,
+  see a build mismatch, purge caches and reload onto current build automatically.
+- NOTE: verify Netlify honours netlify.toml (it overrides any dashboard build command). After
+  this lands, Michael's phone PWA should self-update on next open and show the 19 programmes
+  (new code + empty cache triggers a fresh fetch).

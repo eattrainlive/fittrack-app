@@ -1,0 +1,12 @@
+# Netlify build config.
+#
+# IMPORTANT: the build command must be `node build.js`, NOT `vite build`.
+# build.js runs the Vite build with a unique VITE_BUILD_ID, then stamps that id
+# into dist/sw.js (so the service worker bytes change every deploy and browsers
+# pick up the update) and writes dist/version.json (which the in-app version gate
+# fetches to detect a stale install and force a reload). Running plain `vite build`
+# skips all of that, so the service worker never changes and installed home-screen
+# apps serve an old bundle indefinitely.
+[build]
+  command = "node build.js"
+  publish = "dist"
