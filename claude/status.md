@@ -2321,3 +2321,18 @@ Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme star
   to clear-dirty + load-from-cloud (same as a member). Applied to BOTH programs and exercises.
 - Self-heals on next sync for any staff device once on this build (no reinstall/reboot needed).
 - This — not PWA caching — was the actual repeat offender ("we've had this before"). esbuild-clean.
+
+## 2026-12-08 — REAL root cause of "reverts to seed workouts" on staff phone
+- Phone showed the 3 ORIGINAL seed templates (Full Body Basics / Upper Body Power / Leg Day
+  Crusher), not blank. So local programmes cache = STALE SEED data, dirty flag set, staff mode.
+- The isDirty staff branch re-pushed the local (seed) copy and NEVER pulled cloud → staff device
+  trapped on seed/stale programmes permanently. (The empty-cache fix didn't catch this — cache
+  wasn't empty, it was stale.)
+- FIX: removed the staff wholesale-preserve entirely for BOTH programs + exercises. On isDirty we
+  now clearDirty + load from cloud (cloud = source of truth), same as members. Safe because
+  flushRetryQueue() (runs before the fetch) already pushes genuine pending staff edits, so the
+  cloud response contains them; only stale/seed local is discarded.
+- Self-heals any staff device on next sync once on this build. esbuild-clean.
+- STILL GATING for Michael's phone: iOS was resuming a frozen webview (reopened on Workouts, not
+  home) so it never ran new code. Needs one true cold launch (delete icon → power phone off/on →
+  open in Safari → re-add) to load this build once; then it's fixed permanently.

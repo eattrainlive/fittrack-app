@@ -1608,28 +1608,19 @@ export const syncFromSupabase = async () => {
         JSON.stringify(cleanExercises(ex.data)),
       );
     } else if (isDirty("exercises")) {
-      // Only staff should re-push the shared exercise library — AND only if their
-      // local copy actually has content. An empty local cache is never a genuine
-      // edit worth preserving (it happens after eviction / a fresh install while the
-      // staff flag + dirty flag persist); treating it as dirty would re-push nothing
-      // and never pull the real library down, trapping the device empty. So an empty
-      // local falls through to the member path: clear dirty + load from cloud.
-      const isStaff = localStorage.getItem("fittrack_is_staff") === "true";
-      let localArr: any[] = [];
-      try {
-        localArr = JSON.parse(localStorage.getItem("fittrack_exercises") || "[]");
-      } catch {}
-      if (isStaff && Array.isArray(localArr) && localArr.length > 0) {
-        saveExercises(localArr);
-      } else {
-        clearDirty("exercises");
-        dequeue("exercises");
-        if (ex.data && ex.data.length > 0) {
-          safeLocalSet(
-            "fittrack_exercises",
-            JSON.stringify(cleanExercises(ex.data)),
-          );
-        }
+      // Shared library: the CLOUD is the source of truth. flushRetryQueue() above has
+      // already pushed any genuine pending staff edits, so ex.data already includes
+      // them. Preserving the local copy here was dangerous — a staff device holding a
+      // STALE or SEED library (and still flagged dirty) would keep that stale copy and
+      // never pull the real one down, trapping it on old data. So always reconcile to
+      // the cloud, exactly like a member does.
+      clearDirty("exercises");
+      dequeue("exercises");
+      if (ex.data && ex.data.length > 0) {
+        safeLocalSet(
+          "fittrack_exercises",
+          JSON.stringify(cleanExercises(ex.data)),
+        );
       }
     }
 
@@ -1660,26 +1651,17 @@ export const syncFromSupabase = async () => {
       }
       safeLocalSet("fittrack_programs", JSON.stringify(activePrg));
     } else if (isDirty("programs")) {
-      // Only staff should re-push programmes to the shared library — AND only if
-      // their local copy actually has content. An empty local list is never a real
-      // edit worth preserving (it happens after cache eviction / a fresh install
-      // while the staff + dirty flags persist). The old code treated "[]" as truthy
-      // and re-pushed it, so a staff device NEVER pulled the real programmes down and
-      // stayed blank forever. An empty/absent local now falls through to the member
-      // path: clear dirty + load the programmes from the cloud.
-      const isStaff = localStorage.getItem("fittrack_is_staff") === "true";
-      let localArr: any[] = [];
-      try {
-        localArr = JSON.parse(localStorage.getItem("fittrack_programs") || "[]");
-      } catch {}
-      if (isStaff && Array.isArray(localArr) && localArr.length > 0) {
-        savePrograms(localArr);
-      } else {
-        clearDirty("programs");
-        dequeue("programs");
-        if (prg.data && prg.data.length > 0) {
-          safeLocalSet("fittrack_programs", JSON.stringify(prg.data));
-        }
+      // Shared library: the CLOUD is the source of truth. flushRetryQueue() above has
+      // already pushed any genuine pending staff edits, so prg.data already includes
+      // them. The old code re-pushed the staff device's LOCAL copy and skipped pulling
+      // the cloud — so a staff device holding STALE or SEED programmes (e.g. the three
+      // original template workouts "Full Body Basics / Upper Body Power / Leg Day
+      // Crusher") stayed stuck on them forever and never showed the real library. Now
+      // we always reconcile to the cloud, exactly like a member does.
+      clearDirty("programs");
+      dequeue("programs");
+      if (prg.data && prg.data.length > 0) {
+        safeLocalSet("fittrack_programs", JSON.stringify(prg.data));
       }
     }
 
