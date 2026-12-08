@@ -25,20 +25,40 @@ async function checkForStaleApp() {
     const data = await res.json();
     const serverBuild = data?.build;
     if (serverBuild && serverBuild !== RUNNING_BUILD) {
-      // Guard against reload loops — only reload once per unique build id.
-      const key = "ft_reloaded_for";
-      if (sessionStorage.getItem(key) === serverBuild) return;
-      sessionStorage.setItem(key, serverBuild);
-      // Purge all caches + update SW so the fresh bundle loads cleanly.
+      // Always purge caches on a version mismatch.
       try {
         const keys = await caches.keys();
         await Promise.all(keys.map((x) => caches.delete(x)));
       } catch {}
-      try {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) await reg.update();
-      } catch {}
-      window.location.reload();
+
+      const softKey = "ft_reloaded_for";
+      const hardKey = "ft_hard_recovered_for";
+
+      // First attempt for this build: update the SW + reload. Usually enough.
+      if (sessionStorage.getItem(softKey) !== serverBuild) {
+        sessionStorage.setItem(softKey, serverBuild);
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) await reg.update();
+        } catch {}
+        window.location.reload();
+        return;
+      }
+
+      // Still mismatched after a soft reload → a stale service worker is serving
+      // the old bundle (classic iOS standalone-PWA case). Escalate: UNREGISTER all
+      // service workers so the controller is gone and the next load fetches fully
+      // fresh from the network. One hard attempt per build to avoid reload loops.
+      if (sessionStorage.getItem(hardKey) !== serverBuild) {
+        sessionStorage.setItem(hardKey, serverBuild);
+        try {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        } catch {}
+        window.location.reload();
+      }
+      // If even the hard recovery didn't take, stop — don't loop. The next cold
+      // launch clears sessionStorage and the whole sequence retries from scratch.
     }
   } catch {
     // Offline or unreachable — ignore.

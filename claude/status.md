@@ -2299,3 +2299,14 @@ Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme star
 - Visibility also filtered by members.allowed_access (Workouts.tsx ~L475, L1246/L1306): empty
   allowed_access would hide all categories. Worth checking Michael's members row if blank persists
   on a device that is definitely running the current build.
+
+## 2026-12-08 — Harden auto-recovery for stuck PWAs (no user action)
+- sw-register checkForStaleApp now escalates on a version mismatch:
+  1st pass: purge caches + SW update + reload (as before).
+  2nd pass (still mismatched): UNREGISTER all service workers + reload → kills a stale
+  controller that keeps serving the old bundle (the iOS standalone-PWA case). One hard
+  attempt per build id (ft_hard_recovered_for) to avoid loops; next cold launch retries.
+- Combined with the now-changing sw.js (netlify.toml/build.js), stuck installs self-heal on
+  next open(s) with no reboot / no clearing. Reboot remains only a last resort for an
+  extremely churned device (Michael's test phone today), not a member instruction.
+- Member-facing recovery if ever needed: "fully close the app and reopen it twice." No reboot.
