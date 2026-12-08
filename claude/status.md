@@ -2239,3 +2239,13 @@ Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme star
 - Assets: public/staff-lessons/edit-12-week-pt/ (PDF + handout/page-1..5.png). No step screenshots (not supplied) — step cards render shots: [].
 - StaffAiLesson.tsx is now unused (superseded); couldn't rm from sandbox, left as dead code (tree-shaken).
 - All 3 files esbuild-clean.
+
+## 2026-12-08 — Staff Education: shared completion tracking
+- NEW: supabase/sql/staff_lesson_progress.sql — one row per staff per lesson.
+  RLS: any staff reads all; each staff writes only their own row (user_id=auth.uid()).
+  *** Michael must run this SQL in Supabase before the feature works. ***
+- NEW: src/lib/lessonProgress.ts — markLessonComplete / clearLessonComplete / loadLessonCompletions / groupByLesson.
+- StaffLesson.tsx: on finishing all steps → upsert completion (keyed on staffName() + auth.uid());
+  dropping below complete or Reset → delete the row. Per-step ticks still localStorage.
+- StaffGuides.tsx: Staff Education card now shows, under each lesson, "Completed by N: <name · date>" chips (or "Not completed by anyone yet"); refreshes on return from a lesson.
+- All files esbuild-clean.

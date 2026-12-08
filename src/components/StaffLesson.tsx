@@ -21,6 +21,7 @@ import {
   ListChecks, Video, Repeat,
 } from "lucide-react";
 import type { LessonConfig } from "@/lib/staffLessons";
+import { markLessonComplete, clearLessonComplete } from "@/lib/lessonProgress";
 
 const staffKey = () =>
   localStorage.getItem("fittrack_staff_name") ||
@@ -91,16 +92,25 @@ export function StaffLesson({ lesson, onBack }: { lesson: LessonConfig; onBack?:
     setDone((prev) => {
       const next = prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n];
       const allDone = next.length === lesson.steps.length;
+      const wasComplete = !!completedAt;
       const at = allDone ? (completedAt || new Date().toISOString()) : undefined;
       setCompletedAt(at);
       try { localStorage.setItem(progKey, JSON.stringify({ done: next, completedAt: at })); } catch { /* ignore */ }
-      if (allDone && !completedAt) toast.success("Lesson complete — nice one!");
+      if (allDone && !wasComplete) {
+        toast.success("Lesson complete — nice one!");
+        markLessonComplete(lesson.id, lesson.title).catch(() => {});
+      } else if (!allDone && wasComplete) {
+        // dropped below complete → remove the shared record
+        clearLessonComplete(lesson.id).catch(() => {});
+      }
       return next;
     });
   };
   const resetDone = () => {
+    const wasComplete = !!completedAt;
     setDone([]); setCompletedAt(undefined);
     try { localStorage.removeItem(progKey); } catch { /* ignore */ }
+    if (wasComplete) clearLessonComplete(lesson.id).catch(() => {});
   };
   const copy = (text: string) => {
     navigator.clipboard?.writeText(text).then(

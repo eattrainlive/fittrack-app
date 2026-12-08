@@ -26,6 +26,7 @@ import { supabase } from "@/lib/supabase";
 import { getEmbedUrl } from "@/lib/utils";
 import { StaffLesson } from "@/components/StaffLesson";
 import { STAFF_LESSONS } from "@/lib/staffLessons";
+import { loadLessonCompletions, groupByLesson } from "@/lib/lessonProgress";
 import { toast } from "sonner";
 import {
   Plus,
@@ -156,6 +157,13 @@ const emptyGuide = (): Omit<
 export function StaffGuides() {
   const [guides, setGuides] = useState<StaffGuide[]>([]);
   const [openLessonId, setOpenLessonId] = useState<string | null>(null);
+  const [completions, setCompletions] = useState<Record<string, { name: string; at: string }[]>>({});
+
+  const loadCompletions = async () =>
+    setCompletions(groupByLesson(await loadLessonCompletions()));
+  useEffect(() => {
+    loadCompletions();
+  }, []);
   const [loading, setLoading] = useState(true);
   const [openGuide, setOpenGuide] = useState<StaffGuide | null>(null);
   const [query, setQuery] = useState("");
@@ -382,7 +390,23 @@ export function StaffGuides() {
   /* ── folder list view ── */
   const openLesson = STAFF_LESSONS.find((l) => l.id === openLessonId);
   if (openLesson)
-    return <StaffLesson lesson={openLesson} onBack={() => setOpenLessonId(null)} />;
+    return (
+      <StaffLesson
+        lesson={openLesson}
+        onBack={() => {
+          setOpenLessonId(null);
+          loadCompletions();
+        }}
+      />
+    );
+
+  const fmtDone = (iso: string) => {
+    try {
+      return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    } catch {
+      return "";
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -393,24 +417,48 @@ export function StaffGuides() {
           <CardDescription>Guided lessons with video and steps. Staff only.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
-          {STAFF_LESSONS.map((l) => (
-            <button
-              key={l.id}
-              onClick={() => setOpenLessonId(l.id)}
-              className="flex w-full items-center gap-3 rounded-xl border border-border bg-muted/30 p-3 text-left hover:bg-muted/50"
-            >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-                <Video className="h-5 w-5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium leading-snug">{l.title}</span>
-                <span className="block text-xs text-muted-foreground">
-                  Video walkthrough + {l.steps.length} steps · {l.minutes}
-                </span>
-              </span>
-              <ChevronLeft className="h-4 w-4 rotate-180 text-muted-foreground" />
-            </button>
-          ))}
+          {STAFF_LESSONS.map((l) => {
+            const doneBy = completions[l.id] || [];
+            return (
+              <div key={l.id} className="rounded-xl border border-border bg-muted/30">
+                <button
+                  onClick={() => setOpenLessonId(l.id)}
+                  className="flex w-full items-center gap-3 p-3 text-left hover:bg-muted/50"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                    <Video className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium leading-snug">{l.title}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Video walkthrough + {l.steps.length} steps · {l.minutes}
+                    </span>
+                  </span>
+                  <ChevronLeft className="h-4 w-4 rotate-180 text-muted-foreground" />
+                </button>
+                <div className="border-t border-border px-3 py-2">
+                  {doneBy.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">Not completed by anyone yet.</p>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Completed by {doneBy.length}:
+                      </span>
+                      {doneBy.map((d, i) => (
+                        <span
+                          key={i}
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
+                        >
+                          {d.name}
+                          <span className="opacity-70">· {fmtDone(d.at)}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </CardContent>
       </Card>
 
