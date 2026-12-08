@@ -2288,3 +2288,14 @@ Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme star
 - NOTE: verify Netlify honours netlify.toml (it overrides any dashboard build command). After
   this lands, Michael's phone PWA should self-update on next open and show the 19 programmes
   (new code + empty cache triggers a fresh fetch).
+
+## 2026-12-08 — Reverted the ref-data gate entirely
+- The REF_TTL gate (exercises/programmes) caused repeated "programmes blank" regressions.
+  Now on Micro with RAM headroom, the optimization isn't needed. Removed it completely —
+  syncFromSupabase always fetches exercises + programs as before today. esbuild-clean.
+- Member Workouts reads programmes from the fittrack_programs localStorage cache (getPrograms),
+  refreshed on the `fittrack_synced` event. Blank programmes on a device = that cache empty
+  AND sync not repopulating it. With the gate gone, every sync repopulates it.
+- Visibility also filtered by members.allowed_access (Workouts.tsx ~L475, L1246/L1306): empty
+  allowed_access would hide all categories. Worth checking Michael's members row if blank persists
+  on a device that is definitely running the current build.
