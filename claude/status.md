@@ -2229,3 +2229,13 @@ Per Michael (building a video library going forward). StaffAiLesson.tsx now embe
 ## 2026-12-07 — Member Workouts showed the wrong block as "This Week"
 Cause: programme-level `programs.start_date` is NULL for all programmes (dates live per-week in weekNotes[n].start_date). The "current block" selector sorted/picked by `start_date || created_at` (both null/absent) → picked an arbitrary block (an Oct one) as This Week while newer dated blocks went to Past Weeks.
 Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme start_date, else the earliest weekNotes start_date. Current block = newest progStartDate on/before today. Updated both the current-selection sort/find and the Past Weeks sort + date label to use it. Compile OK. Frontend auto-deploys.
+
+## 2026-12-08 — Staff Education: generic lesson system + Lesson 2
+- Generalised the Staff Education lessons into a data-driven registry:
+  - src/lib/staffLessons.ts — LessonConfig/LessonStep/LessonChapter types + STAFF_LESSONS array.
+  - src/components/StaffLesson.tsx — generic renderer (Vimeo @vimeo/player seek+play, chapters, Remember strip, step cards with shots/copyPrompts/table/warning/deepLink, Quick reference, PDF-as-page-images, per-staff ticks keyed by lesson.id).
+  - StaffGuides.tsx now lists every lesson in STAFF_LESSONS and opens <StaffLesson>.
+- Added Lesson 2: "Edit a 12-week PT programme" (Vimeo 1253511334), 7 steps, "edit weeks 1–4 only" Remember strip, Full-Program-View repeat check, Smart swap/Shuffle, tracking-type change, deep link to Manage Programs.
+- Assets: public/staff-lessons/edit-12-week-pt/ (PDF + handout/page-1..5.png). No step screenshots (not supplied) — step cards render shots: [].
+- StaffAiLesson.tsx is now unused (superseded); couldn't rm from sandbox, left as dead code (tree-shaken).
+- All 3 files esbuild-clean.

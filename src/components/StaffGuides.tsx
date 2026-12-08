@@ -24,7 +24,8 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/lib/supabase";
 import { getEmbedUrl } from "@/lib/utils";
-import { StaffAiLesson } from "@/components/StaffAiLesson";
+import { StaffLesson } from "@/components/StaffLesson";
+import { STAFF_LESSONS } from "@/lib/staffLessons";
 import { toast } from "sonner";
 import {
   Plus,
@@ -154,7 +155,7 @@ const emptyGuide = (): Omit<
 
 export function StaffGuides() {
   const [guides, setGuides] = useState<StaffGuide[]>([]);
-  const [openLesson, setOpenLesson] = useState(false);
+  const [openLessonId, setOpenLessonId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [openGuide, setOpenGuide] = useState<StaffGuide | null>(null);
   const [query, setQuery] = useState("");
@@ -379,7 +380,9 @@ export function StaffGuides() {
   }
 
   /* ── folder list view ── */
-  if (openLesson) return <StaffAiLesson onBack={() => setOpenLesson(false)} />;
+  const openLesson = STAFF_LESSONS.find((l) => l.id === openLessonId);
+  if (openLesson)
+    return <StaffLesson lesson={openLesson} onBack={() => setOpenLessonId(null)} />;
 
   return (
     <div className="space-y-4">
@@ -389,20 +392,25 @@ export function StaffGuides() {
           <CardTitle>Staff Education</CardTitle>
           <CardDescription>Guided lessons with video and steps. Staff only.</CardDescription>
         </CardHeader>
-        <CardContent>
-          <button
-            onClick={() => setOpenLesson(true)}
-            className="flex w-full items-center gap-3 rounded-xl border border-border bg-muted/30 p-3 text-left hover:bg-muted/50"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-              <Video className="h-5 w-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium leading-snug">Generate next week's programme using AI</span>
-              <span className="block text-xs text-muted-foreground">Video walkthrough + 7 steps · ~10 min</span>
-            </span>
-            <ChevronLeft className="h-4 w-4 rotate-180 text-muted-foreground" />
-          </button>
+        <CardContent className="space-y-2">
+          {STAFF_LESSONS.map((l) => (
+            <button
+              key={l.id}
+              onClick={() => setOpenLessonId(l.id)}
+              className="flex w-full items-center gap-3 rounded-xl border border-border bg-muted/30 p-3 text-left hover:bg-muted/50"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                <Video className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium leading-snug">{l.title}</span>
+                <span className="block text-xs text-muted-foreground">
+                  Video walkthrough + {l.steps.length} steps · {l.minutes}
+                </span>
+              </span>
+              <ChevronLeft className="h-4 w-4 rotate-180 text-muted-foreground" />
+            </button>
+          ))}
         </CardContent>
       </Card>
 
