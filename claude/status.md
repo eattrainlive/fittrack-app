@@ -2354,3 +2354,15 @@ Fix (`src/pages/Workouts.tsx`): added `progStartDate(p)` — uses programme star
     (hydrate gated with .finally, openDb resolves null on failure).
 - All changed files esbuild-clean. NEEDS in-browser verification after deploy: Safari should no
   longer log the quota warning and programmes should show.
+
+## 2026-12-10 — Reproducible builds: committed a lockfile
+- FitTrack had NO committed lockfile → Netlify resolved dependency versions fresh on every
+  build (a deploy could change behaviour with no code change). Same gap found + fixed on the
+  ETL Golf repo.
+- Fix: generated package-lock.json (lockfileVersion 3) via `npm install --package-lock-only`
+  on Michael's Mac (the sandbox can't — one dep, xlsx/SheetJS, is served from cdn.sheetjs.com
+  which isn't on the sandbox allow list). Commit + push pins versions from the next build on.
+- WATCH: the first Netlify build after the lockfile lands is when versions freeze — quick
+  click-through of the app on that deploy.
+- GOTCHA on record: `xlsx` (SheetJS) installs from cdn.sheetjs.com, not the npm registry, so
+  the build depends on that CDN being reachable. .gitignore already covers node_modules + dist.
